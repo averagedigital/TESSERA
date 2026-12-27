@@ -217,6 +217,30 @@ Use `baseline.scan.checkpoint(model, seed, at)` to retain the selected
 rounds and adapter configuration when saving again. The standard
 `One.checkpoint()` format lacks these fields.
 
+### Transfer to a frozen workspace
+
+Prepare GRID with the data commands above. Keep `grid.pt` and `grid.ids`
+in `runs/domains`. Pass the directory containing the original `train.txt`
+and `test.txt`, model name (`scan`, `looped` or `untied`), seed and split
+(1 for validation, 2 for test). Run on CUDA.
+
+```sh
+python -m transfer.grid_transfer runs/domains scan 17 2
+```
+
+The command aligns video and audio from scratch, fits a linear digit-order
+probe on video and freezes the workspace. Each text adapter starts from
+the same initial weights. The 64, 256 and 1024 recording budgets use 160
+updates against the normalized mean of both channels. The full training
+split uses 12 epochs with separate audio and video targets. The full run
+changes both the amount of data and the optimization protocol.
+
+JSON scores are fractions averaged over 18 held-out digit pair types.
+`before` measures text before adaptation, `ablate` removes the numeral
+and `coverage` counts distinct training digits in the adapter subset.
+The transcripts use a fixed grammar and all digits can occur during
+alignment. This probe measures transfer of a fitted comparison rule.
+
 ## Operator workspace
 
 Train the numeric [workspace](../loops/workspace.py) and four planner controls
