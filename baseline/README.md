@@ -1,5 +1,186 @@
 # TESSERA baselines
 
+## TESSERA-1
+
+[One](one.py) shares a recurrent workspace across six classification tasks.
+A task name chooses the input adapters and readout. A learned gate combines
+synchronized GRID audio and video. GQA receives a pooled image feature and
+a tokenized question. The recurrent operator block reads the input again,
+selects links and active slots, and mixes eight learned sets of coefficients
+over a shared wave basis. The separate numeric program bank below retains
+its own demonstration interface.
+
+### Data
+
+Use Python 3.12 and the root PyTorch dependency. Prepare the five
+[classification datasets](../loops/README.md#classification-across-domains) with
+`loops.domains` under `runs/domains`. Keep the GRID archive and transcripts.
+Prepare the [binary GQA shards](../loops/README.md#operators-on-continuous-evidence)
+under **runs/domains/gqa** for this model. Use the first four training
+shards and the first validation shard. Feature preparation requires the
+DINOv3 ConvNeXt Tiny weights and access to the source datasets.
+
+```sh
+python -m pip install numpy pyarrow pillow av transformers
+python -m loops.domains runs/domains numbers text image audio grid
+python -c 'from pathlib import Path; from transfer.real import index_grid; index_grid(Path("runs/domains"))'
+python -c 'from pathlib import Path; from loops.real_operators import prepare; prepare(Path("runs/domains/gqa"), "facebook/dinov3-convnext-tiny-pretrain-lvd1689m")'
+```
+
+[Data loading](../transfer/real.py) normalizes continuous inputs on the
+training split. ESC-50 groups original recordings with folds 4 and 5
+reserved for validation and test. GRID holds out speakers with ID modulo
+five equal to 1 and 0 respectively. GQA splits by image hash and evaluates
+on the source validation shard. Other tasks reserve every tenth training
+row for validation and keep only one copy of identical inputs, giving the
+held-out splits priority.
+
+### Training and evaluation
+
+Use CUDA and a fresh output directory for each command. Run sequentially
+to limit host memory usage.
+
+```sh
+python -m transfer.one_train runs/one-joint joint
+python -m transfer.one_train runs/one-scale scale
+python -m transfer.one_train runs/one-capacity capacity
+python -m transfer.one_train runs/one-continual continual
+python -m transfer.one_train runs/one-full full
+```
+
+- `joint` compares fixed operator slots, dynamic split/merge slots, a gated
+  GELU control, a shared Transformer and eight untied Transformer blocks.
+  All use the same width and train on eight rounds. Evaluate up to 512
+  records per task per split. Shared blocks also run for 128 rounds.
+- `scale` checks resource use at approximately 1, 10, 50 and 100 million
+  parameters for 120 updates of 16 examples. Untied widths differ to match
+  parameter counts. Compute and learning rates vary with width.
+- `capacity` trains the larger shared models and all parameter-matched
+  untied models for 1,152 updates of 128 examples, using seed 17.
+  Compare with the width-112 shared models from `joint`. The unanchored
+  control starts from learned slots without the initial observation.
+- `continual` freezes used input projections between tasks and compares
+  training on the next task alone against replacing one update in four
+  with rehearsal. It also fits individual task controls.
+- `full` interleaves complete training passes for the operator and shared
+  Transformer, using seed 17. It evaluates all held-out examples and
+  separately scores GRID sentences absent from training. Compare channel
+  swaps and operator interventions against the `matched` subset.
+  Removing Transition links leaves the dense operator mixer available.
+
+### Inference
+
+Checkpoints contain network weights and architecture settings. The
+`full` and `recorded` checkpoints also store training means and scales. For unnormalized
+feature tensors use `model.normalize(task, xs)` before prediction. The
+loader below already returns normalized features. The example runs on CPU.
+
+```python
+from baseline.one import restore
+from transfer.real import load
+
+model = restore("runs/one-full/operator-17.pt")
+xs, labels, split = load("grid")
+ids = (split == 2).nonzero().flatten()[:16]
+answers, rounds = model.predict("grid", [x[ids] for x in xs], rounds=8)
+```
+
+Use `image`, `numbers`, `text`, `audio`, `grid` or `gqa`. GRID takes
+video then audio and accepts `None` for one missing stream. Predictions
+and one-based exit times have shape `[batch, heads]`. GRID has six word
+heads. Other tasks have one. The final round forces an exit. The diagnostic
+forward pass always runs the entire budget. Only `predict` removes finished
+examples. Input extraction and DINOv3 are external.
+
+### Recorded data and class programs
+
+The `recorded` study trains new operator and looped checkpoints on CIFAR-10,
+Covertype, AG News, ESC-50 and GRID. It skips GQA, whose questions are
+generated from scene graphs. Prepare only the five classification datasets
+and the GRID index above. Run on CUDA.
+
+```sh
+python -m transfer.one_train runs/recorded recorded
+python -m transfer.one_program runs/programs runs/recorded/operator-17.pt runs/recorded/looped-17.pt --limit 1000000
+```
+
+[Program training](../transfer/one_program.py) freezes the workspace. Each
+program uses a class probability and ten contributions to its logit from
+the first pooled state. The training targets are later class scores and
+class membership. Only the final execution state incurs prediction loss.
+Discovery trains at widths 4–6 with 8, 16 or 24 examples. Shared uses a
+12-wave basis, width 4 and 24 examples. Both evaluate at width 12 for up
+to 11 program steps. A program step does not rerun the workspace.
+
+Each task uses up to 8,192 training records. Each saved class program fits
+12 positives and 12 negatives. Validation selects per-head stop thresholds
+for both architectures and a program step and correction weight per task.
+The limit caps each evaluation split per task. The dense intervention
+disables reweighting and pruning at evaluation only.
+
+```python
+from baseline.program_one import restore
+
+model, bank = restore("runs/programs/shared-17.pt")
+# Supply a batch of extracted, unnormalized GRID feature tensors.
+inputs = model.base.normalize("grid", [video, audio])
+words = model.answer("grid", inputs, bank)
+```
+
+`answer` combines the saved correction with the adaptive readout.
+`predict` on ProgramOne evaluates the program alone. No demonstrations
+or labels are required at inference. The result contains class indices.
+
+### Recurrent program writes
+
+Fine-tune a recorded Discovery checkpoint on CUDA. Use a fresh output directory.
+
+```sh
+python -m transfer.latent_one runs/writes runs/programs/discovery-17.pt
+```
+
+[Training](../transfer/latent_one.py) reserves 12 training positives per
+class and draws 12 negatives from the reserved pool. Queries exclude the
+pool. Both arms update the adapters, workspace, Discovery solver and
+readouts through eight rounds. Classification loss uses the final round.
+Stop risk uses detached per-round errors. GRID retains its alignment loss.
+
+Each class program reads the current probability and two groups of logit
+contributions. Both arms retain program memory and adjust the current
+readout. Only `latent` adds the same vector to every slot before the next
+round. Each checkpoint stores the fitted programs and validation-calibrated
+exit thresholds. Inference uses the same feature inputs as `recorded`.
+
+```python
+from baseline.latent_one import restore
+
+model, bank = restore("runs/writes/latent-17.pt")
+inputs = model.base.normalize("grid", [video, audio])
+words, rounds = model.predict("grid", inputs, bank)
+```
+
+### Addressed memory
+
+Use the same recorded checkpoint and separate output directories.
+
+```sh
+python -m transfer.latent_one runs/addresses runs/programs/discovery-17.pt --addressed
+python -m transfer.latent_one runs/fixed runs/programs/discovery-17.pt --fixed
+```
+
+The `learned` model reads a weighted combination of prior slots starting
+in round two. A straight-through choice selects one destination for a
+gated replacement after each workspace step. The ordinary transition
+can still update multiple slots. The `uniform` control averages the read
+and spreads the replacement gate across all slots. The `fixed` control
+keeps learned reads and always writes to the first slot.
+
+Load `learned-17.pt`, `uniform-17.pt` or `fixed-17.pt` with the same
+`restore` and `predict` calls as above. For a diagnostic on a learned
+model, set `model.slots.mode` to `"shift_read"` or `"shift_write"` to
+rotate the corresponding weights by one slot. Restore `"learned"`
+before saving.
+
 ## Operator workspace
 
 Train the numeric [workspace](../loops/workspace.py) and four planner controls

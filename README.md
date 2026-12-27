@@ -64,6 +64,7 @@ image-question experiments use a fixed population of 16 slots.
 
 | Task | What the benchmark tests | Guide |
 | --- | --- | --- |
+| Shared multimodal classification | Train one workspace on six tasks | [TESSERA-1](baseline/README.md#tessera-1) |
 | Operator induction | Fit, store and reuse a program | [Numeric baseline](baseline/README.md#operator-workspace) |
 | Spoken motion | Answer spoken questions about moving digits | [Motion baseline](baseline/README.md#spoken-motion) |
 | Segmentation | Dynamic slots and independent task exits | [Oxford-IIIT Pet](vision/segmentation/README.md) |
