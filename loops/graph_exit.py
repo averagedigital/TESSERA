@@ -14,7 +14,7 @@ from loops.reasoning import Block, D, SEEDS, examples
 
 def probabilities(logits):
     p = logits.sigmoid()
-    remain = F.pad((1-p).cumprod(1), (1, 0), value=1.)
+    remain = F.pad((1-p).cumprod(-1), (1, 0), value=1.)
     return F.pad(p, (0, 1), value=1.)*remain
 
 
