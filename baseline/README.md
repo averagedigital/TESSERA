@@ -181,6 +181,42 @@ model, set `model.slots.mode` to `"shift_read"` or `"shift_write"` to
 rotate the corresponding weights by one slot. Restore `"learned"`
 before saving.
 
+### Bidirectional scan
+
+The [scan model](scan.py) uses eight ordered slots. Learned distances
+control how much information reaches each slot from either direction.
+Each head mixes this local context with a shared summary. The model
+rereads the input on subsequent rounds and uses the same block throughout.
+The distance matrix is dense and quadratic in the number of slots.
+
+Prepare the same five datasets as for `recorded`. The scan and Transformer
+controls use identical adapters. Covertype preserves column identities.
+Each group of four audio frames contributes its mean, standard deviation
+and last-minus-first difference. Run on CUDA with a new output directory.
+
+```sh
+python -m transfer.one_train runs/scan scan
+```
+
+This trains scan and shared Transformer models for seeds 17, 29 and 41,
+plus an eight-block Transformer at seed 17. The last control has more
+parameters. For each task the earliest maximum on the validation curve
+determines the fixed prediction round. Checkpoints store zero-based
+round indices. Use the scan-specific loader for all three models.
+
+```python
+from baseline.scan import checkpoint, predict_fixed, restore
+
+model, at = restore("runs/scan/scan-17.pt")
+inputs = model.normalize("grid", [video, audio])
+words = predict_fixed(model, at, "grid", inputs)
+adaptive_words, rounds = model.predict("grid", inputs)
+```
+
+Use `baseline.scan.checkpoint(model, seed, at)` to retain the selected
+rounds and adapter configuration when saving again. The standard
+`One.checkpoint()` format lacks these fields.
+
 ## Operator workspace
 
 Train the numeric [workspace](../loops/workspace.py) and four planner controls

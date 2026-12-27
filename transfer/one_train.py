@@ -1,6 +1,7 @@
 """Joint training and continual learning on the same six Hugging Face splits."""
 import argparse
 import json
+import math
 from pathlib import Path
 from time import perf_counter
 
@@ -115,9 +116,24 @@ def continual(data,root,seed,replay,steps):
     (root/f"replay-{replay}-{seed}.json").write_text(json.dumps(results,allow_nan=False))
 
 
-def full(data,root,kind,seed,stats):
-    torch.manual_seed(seed)
-    m = One(kind,112).cuda()
+def selected_rounds(val):
+    selected = {}
+    for name,metrics in val.items():
+        curve = metrics["curve"]
+        if not curve or not all(map(math.isfinite,curve)):
+            raise ValueError("invalid validation curve")
+        selected[name] = curve.index(max(curve))
+    return selected
+
+
+def full(data,root,kind,seed,stats,*,scan=False):
+    if scan:
+        from baseline.scan import build,checkpoint
+        m = build(kind,seed).cuda()
+        torch.manual_seed(seed)
+    else:
+        torch.manual_seed(seed)
+        m = One(kind,112).cuda()
     counts = dict(image=12,numbers=1,text=4,audio=80,grid=20,gqa=3)
     generators = streams(seed)
     # Interleave complete passes while keeping each task's internal order.
@@ -129,9 +145,21 @@ def full(data,root,kind,seed,stats):
     sequence.sort(key=lambda row:row[0])
     train = fit(m,data,[(name,idx) for _,name,idx in sequence],512)
     tag = root/f"{kind}-{seed}"
-    torch.save(m.checkpoint(stats),tag.with_suffix(".pt"))
+    if not scan:
+        torch.save(m.checkpoint(stats),tag.with_suffix(".pt"))
     limit = max(len(y) for _,y,_ in data.values())
     val = evaluate(m,data,1,limit,8)
+    if scan:
+        at = selected_rounds(val)
+        m.stats = stats
+        item = checkpoint(m,seed,at)
+        torch.save(item,tag.with_suffix(".pt"))
+        test = evaluate(m,data,2,limit,8)
+        def score(metrics):
+            return 100*sum(v["curve"][at[k]] for k,v in metrics.items())/len(metrics)
+        record(tag,dict(spec=item["spec"],seed=seed,train=train,val=val,test=test,at=at,
+                        val_score=score(val),test_score=score(test)))
+        return
     test = evaluate(m,data,2,limit,8)
     xs,y,split = data["grid"]
     held = split.masked_fill(~unseen(y,split),-1)
@@ -147,7 +175,7 @@ def full(data,root,kind,seed,stats):
 
 def tasks_for(study):
     tasks = ("image","numbers","text","audio","grid")
-    return tasks if study=="recorded" else tasks+("gqa",)
+    return tasks if study in ("recorded","scan") else tasks+("gqa",)
 
 
 def run(output,study):
@@ -158,6 +186,12 @@ def run(output,study):
     for name in tasks_for(study):
         data[name] = load(name,stats=stats)
         print(name,data[name][2].bincount().tolist(),flush=True)
+    if study=="scan":
+        for seed in SEEDS:
+            for kind in ("scan","looped"):
+                full(data,output,kind,seed,stats,scan=True)
+        full(data,output,"untied",SEEDS[0],stats,scan=True)
+        return
     if study in ("full","recorded"):
         for kind in ("operator","looped"):
             full(data,output,kind,SEEDS[0],stats)
@@ -192,5 +226,5 @@ def run(output,study):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
-    parser.add_argument("study",choices=("joint","continual","scale","full","capacity","recorded"))
+    parser.add_argument("study",choices=("joint","continual","scale","full","capacity","recorded","scan"))
     run(**vars(parser.parse_args()))

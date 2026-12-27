@@ -67,3 +67,11 @@ def test_recorded_study_excludes_generated_questions():
     from transfer.one_train import tasks_for
     assert tasks_for("recorded")==("image","numbers","text","audio","grid")
     assert set(tasks_for("full"))==set(One.classes)
+
+
+def test_scan_study_selects_depth_on_recorded_validation():
+    from transfer.one_train import selected_rounds,tasks_for
+    assert tasks_for("scan")==tasks_for("recorded")
+    assert selected_rounds({"image":{"curve":[.4,.6,.6,.2]}})=={"image":1}
+    with pytest.raises(ValueError):
+        selected_rounds({"numbers":{"curve":[.5,float("nan")]}})
