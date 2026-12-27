@@ -23,9 +23,12 @@ def tokens(text):
     return [1+crc32(w.encode())%32767 for w in words]+[0]*(48-len(words))
 
 
-def normalize(x,train):
+def normalize(x,train,*,stats=None):
     std,mean = torch.std_mean(x[train],dim=(0,1),correction=0)
-    return (x-mean)/std.clamp_min(1e-5)
+    scale = std.clamp_min(1e-5)
+    if stats is not None:
+        stats.append((mean,scale))
+    return (x-mean)/scale
 
 
 def spectrum(samples,steps):
