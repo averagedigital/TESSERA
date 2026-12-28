@@ -1,6 +1,7 @@
 """Parallel dialogue state prediction over a fixed field vocabulary."""
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 from loops.situation import Situation
 
@@ -40,3 +41,29 @@ class Dialogue(nn.Module):
         """Read one turn. Start a new dialogue by passing None."""
         output, state = self.core.step(self.encode(tokens[:, None])[:, 0], state)
         return self.decode(output), state
+
+
+def correction_loss(logits, targets, teacher_logits):
+    """Fine-tune a tracker on corrections while preserving its prior predictions.
+
+    Supply [batch, turns, fields, classes] logits from the student and its
+    frozen starting checkpoint. Targets use -1 for padding and 0 for empty.
+    Only transitions between distinct nonempty values count as corrections.
+    """
+    if logits.ndim != 4 or teacher_logits.shape != logits.shape or targets.shape != logits.shape[:-1]:
+        raise ValueError("expected aligned dialogue logits and per-field targets")
+    previous = F.pad(targets[:, :-1], (0, 0, 1, 0))
+    changed = (previous > 0) & (targets > 0) & (previous != targets)
+    teacher = (teacher_logits.detach().float() / 2).softmax(-1)
+    scores = logits.float()
+    divergence = F.kl_div((scores / 2).log_softmax(-1), teacher, reduction="none").sum(-1)
+    weight = torch.where(targets == 0, .12, 1.) * ((targets >= 0) & ~changed)
+    anchor = 4 * (divergence * weight).sum() / weight.sum().clamp_min(1)
+
+    def score(labels):
+        return scores.gather(-1, labels.clamp_min(0).unsqueeze(-1)).squeeze(-1)
+
+    ce = F.cross_entropy(scores.flatten(0, 2), targets.flatten(), ignore_index=-1, reduction="none")
+    penalty = F.softplus(1 + score(previous) - score(targets))
+    correction = ((ce.view_as(targets) + penalty) * changed).sum() / changed.sum().clamp_min(1)
+    return anchor + .05 * correction
