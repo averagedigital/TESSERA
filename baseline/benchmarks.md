@@ -1,7 +1,7 @@
 # TESSERA benchmark comparisons
 
 Compare models within each table. Scores are test percentages averaged over
-seeds 17, 29 and 41 unless specified. The datasets have been used in prior
+seeds 17, 29 and 41 unless specified. MultiWOZ has been used in prior
 model development. The tables describe separate models and protocols.
 Training data, checkpoints and benchmark runners are not bundled here.
 
@@ -45,6 +45,191 @@ for joint accuracy and −10.18 to −1.28 points for replacement accuracy.
 Timings are illustrative shared-GPU measurements for seed 17 at batch one,
 excluding the encoder. State counts exclude weights and temporary tensors.
 The Transformer caches keys and values for all eight field streams.
+
+## Temporal cores and field communication
+
+The same MultiWOZ protocol at width 64 uses shared input and output designs,
+with a separately trained temporal core per model. The first Transformer
+attends to each field's history independently. The joint Transformer flattens
+time and fields and permits attention to every field in the current and
+earlier turns. Situation uses per-field GRU updates and two Exchange reads.
+The other recurrent baselines process each field independently.
+
+| Core | Total parameters | Joint | Active | Changed | Retained without repetition |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Situation | 1,061,410 | 56.26 | 84.95 | 66.98 | 87.44 |
+| GRU | 988,641 | 55.55 | 85.31 | 67.94 | 87.76 |
+| [Mamba-1](https://github.com/huggingface/transformers/blob/v4.57.3/src/transformers/models/mamba/modeling_mamba.py) | 996,385 | 53.93 | 84.21 | 66.51 | 87.02 |
+| [RWKV-4](https://github.com/huggingface/transformers/blob/v4.57.3/src/transformers/models/rwkv/modeling_rwkv.py) | 1,017,761 | 54.30 | 83.03 | 64.29 | 85.57 |
+| [Gated DeltaNet](https://github.com/huggingface/transformers/blob/v4.57.3/src/transformers/models/qwen3_next/modeling_qwen3_next.py) | 1,017,849 | 52.12 | 82.58 | 63.33 | 85.57 |
+| Transformer, independent | 990,305 | 53.81 | 83.42 | 64.13 | 86.05 |
+| Transformer, joint | 990,305 | 51.72 | 82.78 | 66.51 | 84.82 |
+
+Mamba, RWKV and Gated DeltaNet use a single randomly initialized block from
+Transformers 4.57.3. The last uses a Qwen3-Next linear-attention layer with
+a dense feedforward block. The comparison concerns dialogue tracking only.
+The GRU row uses FP32 recurrent arithmetic. With the default cuDNN TF32
+setting its changed score was 68.10%. At width 384 the joint Transformer
+has 10,568,097 parameters and scores 58.31% joint, 84.88% active, 68.10%
+changed and 87.05% retained without repetition.
+
+## Correcting existing values
+
+[Correction training](dialogue.py) uses frozen probabilities from the initial
+model at temperature two on unchanged fields. Replacement supervision uses
+cross-entropy and a margin against the superseded value. Each update uses 36
+uniformly sampled dialogues and 12 sampled from dialogues with replacements.
+AdamW uses a learning rate of 0.00005. Among 40, 120 and 240 updates, validation
+selected 240 for Situation. The independent Transformer retained its original
+weights because no candidate cleared the validation thresholds.
+
+| Model, width 384 | Joint | Changed | Kept obsolete value ↓ | Retained without repetition |
+| --- | ---: | ---: | ---: | ---: |
+| Situation | 65.90 | 66.98 | 26.83 | 89.55 |
+| Situation with correction training | 65.65 | 69.84 | 24.13 | 89.66 |
+| Independent Transformer | 59.28 | 72.54 | 20.16 | 87.64 |
+
+A paired dialogue bootstrap gives a 95% interval of +1.25 to +4.72 percentage
+points on replacements and −0.48 to −0.03 points on joint accuracy for
+the change in Situation. Both models use a single forward pass at inference.
+
+### Frozen transfer to a separate corpus
+
+On [DSTC2](https://huggingface.co/datasets/danielroncel/dstc2_dialogues),
+evaluate only unambiguous explicit user statements of restaurant area and
+price range. Remove identical encoded prefixes and limit context to the
+latest 22 exchanges. No evaluated prefix exactly matched a MultiWOZ prefix.
+No DSTC2 training or tuning was performed. Both corpora cover similar
+restaurant requests. A change means a different value from the last explicit
+statement of the same field.
+
+| Frozen model | All 4,514 mentions | 190 changes |
+| --- | ---: | ---: |
+| Situation | 95.91 | 50.88 |
+| Situation with correction training | 96.41 | 59.65 |
+| Independent Transformer | 96.00 | 62.28 |
+| Joint Transformer | 95.23 | 53.51 |
+
+## Longer histories
+
+The controlled test keeps 210 actual MultiWOZ corrections and appends blocks
+from other test dialogues without that field or either literal value. Length
+counts total user exchanges including the original prefix. This is a replay
+stress test with an assumed persistent fact. No long sequences enter training.
+A paired control removes the correction and keeps the same subsequent events.
+Transformers read the entire prefix and reuse the last trained positional ID
+after turn 22. These lengths are outside the training distribution.
+
+| Accuracy on the corrected value | 32 | 64 | 128 | 256 |
+| --- | ---: | ---: | ---: | ---: |
+| Situation | 59.84 | 49.68 | 39.05 | 28.10 |
+| Situation with correction training | 61.90 | 50.63 | 39.84 | 29.84 |
+| Independent Transformer | 63.49 | 61.75 | 60.16 | 57.94 |
+| Joint Transformer | 58.41 | 55.24 | 52.22 | 50.32 |
+
+At 256 exchanges, the percentages correct on **both** the original and the
+counterfactual are 11.59, 12.86, 19.37 and 14.44 in row order.
+
+[QMSum](https://huggingface.co/datasets/Ahren09/QMSum) provides a separate
+test on 15 recorded academic and committee meetings. For each of 115 questions,
+retrieve an eight-utterance block containing annotated evidence at meeting end.
+The neural models use a lexical index plus contextualized block features,
+trained on the meeting corpus. Gap counts utterances after the last annotated
+evidence. Subsets overlap. This measures retrieval, not correction accuracy.
+
+| Top-1 retrieval | All | ≥32 (100) | ≥64 (93) | ≥128 (68) | ≥256 (43) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TF-IDF | 54.78 | 51.00 | 48.39 | 42.65 | 32.56 |
+| Situation with index | 42.03 | 39.00 | 37.99 | 37.75 | 32.56 |
+| Transformer with index | 46.38 | 44.00 | 42.29 | 39.71 | 37.98 |
+
+## Transferring values across fields
+
+The [context pointer](../loops/context.py) learns when to keep, clear or
+copy a single token from either speaker. Eight output fields and supervised
+updates remain fixed. No list of permitted values is supplied at inference.
+For each column, exclude whole training dialogues containing that combination
+in the state labels. Words can occur in other contexts. Scores cover all
+test prefixes with the held value, including turns without a literal repeat.
+
+| Width 64 | Hotel west (110) | Restaurant north (125) | Expensive hotel (337) |
+| --- | ---: | ---: | ---: |
+| Situation | 67.27 | 57.33 | 24.83 |
+| Situation, context groups | 76.97 | 84.53 | 82.89 |
+| Situation, shuffled groups | 65.76 | 56.80 | 3.17 |
+| Independent Transformer | 69.70 | 69.33 | 17.01 |
+| Independent Transformer, context groups | 76.97 | 87.47 | 81.40 |
+| Independent Transformer, shuffled groups | 68.48 | 66.67 | 4.06 |
+
+Fit groups on the remaining training text using neighboring word counts
+within two positions. Share IDs in the encoder and pointer keys while copying
+the original token. The shuffled control permutes word identities within
+frequency bands. Grouping benefits both architectures. Situation's false
+assignment of west to the hotel when it belonged elsewhere rises from
+0.50% to 1.82%. The prefixes include repeated observations of the same fact.
+
+A separate split excludes all three words from both text and labels, leaving
+4,403 training dialogues. With identical unknown IDs and pointer keys based
+only on adjacent words, Situation scores 50.91%, 54.93% and 3.96% in column
+order. The Transformer scores 42.12%, 57.33% and 4.06%. Both token-only
+controls score zero. This tests copying unfamiliar values into known fields.
+It does not demonstrate discovery of the fields themselves.
+
+## Scaling dialogue trackers
+
+This series retrains both models, including a new width-384 control, with
+TF32 allowed for training matrix multiplications and FP32 evaluation.
+All rows use the same 900 batches of 48 per seed. The Transformer uses
+independent field histories. Larger widths increase both the vocabulary
+embeddings and the temporal core. At width 1,536 the cores alone contain
+54.35M and 56.66M parameters respectively.
+
+| Width | Model | Parameters | Peak learning rate | Joint | Active | Changed | Retained without repetition |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 384 | Situation | 10,423,330 | 0.003 | 66.03 | 87.09 | 64.13 | 89.94 |
+| 384 | Transformer | 10,568,097 | 0.003 | 60.15 | 85.69 | 68.25 | 87.51 |
+| 1,032 | Situation | 50,080,930 | 0.003 | 33.08 | 53.41 | 21.75 | 61.42 |
+| 1,032 | Transformer | 51,138,729 | 0.003 | 46.74 | 80.28 | 56.03 | 82.85 |
+| 1,536 | Situation | 100,085,794 | 0.003 | 28.21 | 42.90 | 25.87 | 50.98 |
+| 1,536 | Transformer | 102,434,337 | 0.003 | 38.60 | 74.33 | 50.16 | 77.38 |
+| 1,032 | Situation | 50,080,930 | 0.0011163 | 68.69 | 87.38 | 71.59 | 89.54 |
+| 1,032 | Transformer | 51,138,729 | 0.0011163 | 59.24 | 85.21 | 67.46 | 87.25 |
+| 1,536 | Situation | 100,085,794 | 0.00075 | 69.29 | 87.54 | 72.54 | 89.89 |
+| 1,536 | Transformer | 102,434,337 | 0.00075 | 59.20 | 85.47 | 68.57 | 87.21 |
+
+The last four rows are an exploratory follow-up after the initial drop in
+accuracy. The peak rate is 0.003 × 384 / width for both models. Neither
+model received a separate learning-rate search. These scores do not include
+correction fine-tuning.
+
+At width 1,536 the paired joint advantage is 10.08 percentage points
+(95% interval 8.68 to 11.51), up 4.19 points over width 384 (2.84 to 5.48).
+The increase in the retention advantage is inconclusive at 0.25 points
+(−0.81 to 1.26). The difference on immediate replacements is 3.97 points
+(−0.32 to 7.99). Intervals use 5,000 paired resamples of test dialogues
+with seeds held fixed. Differences are computed before rounding.
+For seed 17, streamed and batched predictions agreed on all valid fields
+for each width, model and learning rate.
+
+### Wider models on the external and long-history tests
+
+The same inverse-width checkpoints are frozen for both tests below.
+The first two columns measure DSTC2. The remaining columns measure
+MultiWOZ replay, with both paired cases required in the last column.
+
+| Model | All mentions | Changes | 32 | 64 | 128 | 256 | Both at 256 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Situation 50M | 96.68 | 65.09 | 58.25 | 44.76 | 36.03 | 26.35 | 11.75 |
+| Transformer 51M | 95.81 | 53.86 | 59.68 | 57.94 | 56.98 | 51.11 | 19.37 |
+| Situation 100M | 97.44 | 69.47 | 60.16 | 47.46 | 35.08 | 25.87 | 11.27 |
+| Transformer 102M | 95.39 | 53.33 | 61.43 | 58.57 | 57.62 | 53.65 | 20.00 |
+
+The external advantage depends on the training objective. A separate
+width-384 experiment adds a fourfold margin penalty against the previous
+value during training from scratch. On DSTC2 this gives Situation 69.30%
+and the Transformer 74.39% on changes. On MultiWOZ, Situation's joint score
+falls to 64.32%. The Transformer's error rate on unchanged active fields
+following a correct prediction rises from 1.74% to 2.22%.
 
 ## Feedback between turns
 

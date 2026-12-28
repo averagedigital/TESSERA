@@ -14,6 +14,22 @@ Pad with zero and start each conversation with `state=None`. The output is
 `[batch, fields, max(sizes)]`. The default width is 384. Weights and token
 dictionaries must match the training schema and are not bundled.
 
+For correction fine-tuning, pass student logits, integer targets and frozen
+starting-model logits to `baseline.dialogue.correction_loss`. Class zero
+is empty, and -1 marks padding. The loss favors a newly assigned value over
+its predecessor and distills the starting predictions at unchanged fields.
+Only the student is needed at inference.
+
+The [context pointer](../loops/context.py) is an experimental alternative
+for single-token values. Fit `group_tokens` on tokenized training utterances.
+Map each token ID to its representative, keeping zero for padding and
+preserving IDs outside the groups. Pass that integer vector and the field
+count to `ContextPointer`. Resolve the predicted actions against the original
+token IDs with `model.resolve(tokens, model(tokens).argmax(-1))`. The output
+fields remain predefined. Within one speaker turn, tokens in the same group
+have equal scores and argmax takes the first occurrence. Fitting the grouping
+matrix uses memory quadratic in the frequent vocabulary size.
+
 [EpisodeBuffer](episodic.py) stores a bounded history for cosine retrieval.
 Use `EpisodeBuffer(32, 64, 42, bits=4)` for 42 key/value pairs in 2,016 bytes
 of packed payload. Call `append(key, value)` with vectors in [-1, 1] and
