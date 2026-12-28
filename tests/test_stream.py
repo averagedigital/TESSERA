@@ -163,3 +163,46 @@ def test_evidence_masks_missing_facts_and_uses_other_fields():
     other[:, 1] = a[:, 0]
     assert not torch.equal(x[:, 0], evidence(p, other, saved, valid)[:, 0])
     torch.testing.assert_close(x.flip(1), evidence(p.flip(1), a.flip(1), saved.flip(1), valid.flip(1)))
+
+
+@torch.no_grad()
+def test_consolidation_requires_both_evidence_and_detected_revision(tmp_path):
+    torch.manual_seed(41)
+    model = Stream({"west": 2}, ("area", "price"), [{"": 0, "x": 1, "y": 2}] * 2,
+                   8, cutoff=.03, consolidate=True).eval()
+    tokens = model.tokens("", "west")
+    history, _ = model.step(tokens).state
+    event = model.dialogue.encode(tokens[:, None])[:, 0]
+    live, _ = model.dialogue.core.step(event, history)
+    model.dialogue.head.weight.zero_()
+    model.dialogue.head.bias.zero_()
+    model.dialogue.head.weight[1].copy_(live[0, 0])
+    model.dialogue.head.weight[2].copy_(-live[0, 0])
+    model.memory.net[-1].weight.zero_()
+    model.memory.net[-1].bias.copy_(torch.tensor([0., 10., 0., 0., 0.]))
+    valid = torch.tensor([[True, False]])
+    state = history, (-live, valid, valid, valid)
+    detector = model.revision[-1]
+    detector.weight.zero_()
+    detector.bias.fill_(-10.)
+    temporary = model.step(tokens, state, adaptive=True)
+    assert torch.equal(temporary.state[1][0][:, 0], -live[:, 0])
+    detector.bias.fill_(10.)
+    path = tmp_path / "consolidated.pt"
+    model.save(path)
+    restored = Stream.load(path)
+    durable = restored.step(tokens, state, adaptive=True)
+    torch.testing.assert_close(temporary.logits, durable.logits)
+    torch.testing.assert_close(durable.state[1][0][:, 0], live[:, 0])
+    restored.memory.net[-1].bias.copy_(torch.tensor([10., 0., 0., 0., 0.]))
+    assert restored.step(tokens, durable.state, adaptive=True).logits[0, 0].argmax() == 1
+    assert restored.step(tokens, temporary.state, adaptive=True).logits[0, 0].argmax() == 2
+    with pytest.raises(ValueError, match="tokens"):
+        restored.observe(event, state, adaptive=True)
+
+    # A previously unlocked reserve must acquire protection on consolidation.
+    unlocked = history, (-live, valid, torch.zeros_like(valid), valid)
+    restored.memory.net[-1].bias.copy_(torch.tensor([5., 5., 0., 0., 0.]))
+    promoted = restored.step(tokens, unlocked, adaptive=True)
+    assert promoted.state[1][2][0, 0]
+    assert not unlocked[1][2].any()

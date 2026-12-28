@@ -56,7 +56,7 @@ class GridAudio(nn.Module):
 class Stream(nn.Module):
     """Frozen tracker and write gate with an optional first-round controller."""
 
-    def __init__(self, vocab, fields, values, d, *, cutoff, audio=False):
+    def __init__(self, vocab, fields, values, d, *, cutoff, audio=False, consolidate=False):
         super().__init__()
         if (len(fields) != len(values) or len(set(fields)) != len(fields)
                 or sorted(vocab.values()) != list(range(2, len(vocab) + 2))
@@ -68,6 +68,10 @@ class Stream(nn.Module):
         if audio and (d != 32 or len(fields) != 3):
             raise ValueError("GRID audio requires three 32-dimensional slots")
         self.audio = GridAudio() if audio else None
+        if consolidate and (audio or cutoff is None):
+            raise ValueError("consolidation requires adaptive dialogue")
+        self.revision = (nn.Sequential(nn.LayerNorm(2*d), nn.Linear(2*d, 64), nn.GELU(),
+                                       nn.Linear(64, len(fields))) if consolidate else None)
         self.cutoff = cutoff
         self.control = None
         if cutoff is not None:
@@ -93,11 +97,20 @@ class Stream(nn.Module):
     @torch.no_grad()
     def step(self, tokens, state=None, *, adaptive=False):
         event = self.dialogue.encode(tokens[:, None])[:, 0]
-        return self.observe(event, state, adaptive=adaptive)
+        revision = None
+        if adaptive and self.revision is not None:
+            pair = self.dialogue.word(tokens.flatten(0, 1).long()).reshape(len(tokens), -1)
+            revision = self.revision(pair).sigmoid()
+        return self._observe(event, state, adaptive, revision)
 
     @torch.no_grad()
     def observe(self, event, state=None, *, adaptive=False):
         """Read one encoded observation. Trust and conflict refer to the prior reserve."""
+        if adaptive and self.revision is not None:
+            raise ValueError("adaptive consolidation requires tokens via step")
+        return self._observe(event, state, adaptive, None)
+
+    def _observe(self, event, state, adaptive, revision):
         if event.ndim != 3 or event.shape[1:] != self.dialogue.slot.shape:
             raise ValueError("expected one vector per field per stream")
         if adaptive and self.control is None:
@@ -130,26 +143,34 @@ class Stream(nn.Module):
             conflict = valid & (pred != 0) & (pred != self.dialogue.decode(reserve[0]).argmax(-1))
         slots, reserve = self.memory.update(live, pred == 0, actions, reserve)
         if adaptive:
-            # A plausible conflicting observation can change this answer without unlocking memory.
+            # A temporary answer needs independent evidence to become a protected fact.
             challenge = reserve[3] & (pred != 0) & (actions[..., 1:3].sum(-1) >= .25)
             slots = torch.where(challenge[..., None], live, slots)
+            if revision is not None:
+                saved, valid_now, locked, recalled = reserve
+                previous = self.dialogue.decode(saved).argmax(-1)
+                commit = challenge & (pred != previous) & (revision >= .7)
+                saved = torch.where(commit[..., None], live, saved)
+                reserve = saved, valid_now, locked | commit, recalled
         return Reading(self.dialogue.decode(slots), (history, reserve), rounds,
                        actions, valid, conflict, trust)
 
     def save(self, path):
-        torch.save(dict(format="tessera-stream-1", vocab=self.vocab, fields=self.fields,
+        version = "tessera-stream-2" if self.revision is not None else "tessera-stream-1"
+        torch.save(dict(format=version, vocab=self.vocab, fields=self.fields,
                         values=self.values, d=self.dialogue.slot.size(-1), cutoff=self.cutoff,
                         audio=self.audio is not None, state=self.state_dict()), path)
 
     @classmethod
     def load(cls, path):
         data = torch.load(path, weights_only=True, map_location="cpu")
-        if data.pop("format") != "tessera-stream-1":
+        version = data.pop("format")
+        if version not in ("tessera-stream-1", "tessera-stream-2"):
             raise ValueError("unknown stream checkpoint")
         if not isinstance(data.get("audio"), bool):
             raise ValueError("expected an explicit audio flag")
         state = data.pop("state")
-        model = cls(**data)
+        model = cls(**data, consolidate=version == "tessera-stream-2")
         if not torch.equal(model.dialogue.invalid, state["dialogue.invalid"]):
             raise ValueError("schema does not match the output mask")
         model.load_state_dict(state, strict=True)

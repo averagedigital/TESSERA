@@ -359,6 +359,29 @@ corrected value and 35.71% on both cases. Moving the correction to turn
 temporary read does not guarantee durable replacement. The earlier
 Transformer comparisons did not use this correction and routing recipe.
 
+### Consolidating corrections
+
+The 100,492,753-parameter dialogue profile adds a classifier with one
+64-unit hidden layer on the frozen utterance embeddings. Train only this
+classifier for four epochs on MultiWOZ training turns, using a change
+between two distinct nonempty values as the positive label per field.
+The loss weights positives by 20. The score is not a calibrated probability.
+Select the write threshold on 198 validation changes.
+
+| Replay order and policy | At turn 224 | +1 | +8 | +32 | Early correction retained at 256 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 19703 temporary | 76.19 | 64.60 | 62.54 | 59.21 | 62.54 |
+| 19703 consolidated | 76.19 | 70.79 | 68.73 | 65.24 | 62.06 |
+| 49211 temporary | 75.56 | 64.76 | 63.02 | 62.22 | 61.59 |
+| 49211 consolidated | 75.56 | 69.68 | 67.78 | 66.35 | 60.79 |
+
+Each order reuses the same 210 changes with different intervening turns.
+The last column comes from a separate replay with the correction in its
+original position. Means cover three seeds. Ordinary test joint accuracy
+stays at 69.07%. The gain concerns late revisions in controlled replays.
+Earlier corrections show a small retention cost. No matched Transformer
+comparison was run for this policy.
+
 ### Shared speech and text state
 
 The GRID profile uses the same streaming interface with its own 32-wide

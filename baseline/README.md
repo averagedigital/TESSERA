@@ -35,6 +35,14 @@ field permutations cannot be inferred from the tensors.
   every field passes its risk threshold. During recall, a nonempty proposal
   with assignment plus replacement probability of at least 0.25 can change
   the answer for this turn without changing the saved fact.
+- **Consolidation** is available in version 2 dialogue checkpoints.
+  With `step(..., adaptive=True)`, a separate classifier reads the pooled
+  system and user utterances. When a temporary answer conflicts with a
+  recalled value and the field's revision score reaches 0.7, the model
+  stores the proposed latent vector and protects it against ordinary
+  assignments. The current answer is unchanged by that write. This mode
+  requires tokens, so adaptive `observe` is unavailable for these weights.
+  Fixed-depth inference and version 1 checkpoints keep the original policy.
 - **GRID** uses three fields and two rounds. Call
   `spoken = model.listen(features)` on unstandardized GRID spectral features
   of shape `[batch, 96, 72]`. For a single example, follow with
