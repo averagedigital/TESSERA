@@ -117,11 +117,19 @@ class AlignedText(ParallelText):
         return self.decode(self.solve(x, rounds=rounds), blank_penalty)
 
     def loss(self, x, y, field_ids, rounds=4):
+        return self._loss(x, y, field_ids, rounds, paired=False)
+
+    def paired_loss(self, x, y, field_ids, rounds=4):
+        """Match corresponding rows across batch halves. One field must differ."""
+        return self._loss(x, y, field_ids, rounds, paired=True)
+
+    def _loss(self, x, y, field_ids, rounds, paired):
         if y.shape != (len(x), len(self.query)) or field_ids.shape != (len(x), 8):
             raise ValueError("expected padded sentences and eight field classes per row")
         if ((y[:, :-1] == 0) & (y[:, 1:] != 0)).any():
             raise ValueError("sentences must be right-padded")
-        logits, sizes, spelling, fields = self(x, rounds)
+        h = self.solve(x, rounds=rounds)
+        logits, sizes, spelling, fields = self.read(h)
         facts = x.reshape(-1, 8, 12)[:, [0, 7]]
         if ((y == 2) | (y == 3)).any() or ((facts == 2) | (facts == 3)).any():
             raise ValueError("IDs 2 and 3 are reserved for internal alignment")
@@ -135,4 +143,40 @@ class AlignedText(ParallelText):
         recover = F.cross_entropy(fields.transpose(1, 2), field_ids)
         width = F.cross_entropy(sizes.transpose(1, 2), facts.ne(0).sum(-1))
         word_cost = F.cross_entropy(spelling.flatten(0, 2), facts.flatten(), ignore_index=0, reduction="sum")
-        return align + .3 * (recover + width + word_cost / facts.ne(0).sum().clamp_min(1))
+        cost = align + .3 * (recover + width + word_cost / facts.ne(0).sum().clamp_min(1))
+
+        if paired:
+            cost = cost + self._contrast(h, logits, x.reshape(-1, 8, 12))
+        return cost
+
+    @staticmethod
+    def _contrast(h, logits, records):
+        if len(h) % 2:
+            raise ValueError("expected two equal batch halves")
+        left, right = records.chunk(2)
+        changed = (left != right).any(-1)
+        if (changed.sum(1) != 1).any():
+            raise ValueError("each pair must differ in one field")
+        index = changed.long().argmax(1)
+        words = records[torch.arange(len(h), device=h.device), index.repeat(2)]
+        if (words == 0).all(1).any():
+            raise ValueError("both values of the changed field must be present")
+
+        a, b = h.reshape(len(h), 8, -1).chunk(2)
+        distance = 1 - F.cosine_similarity(a, b, dim=-1)
+        local = F.cross_entropy(8 * distance, index) + distance.mean()
+
+        # Only type, cuisine and area have literal, non-mention labels.
+        literal = ((index == 1) | (index == 2) | (index == 5)).repeat(2)
+        other = words.roll(len(left), 0)
+        unique = (words[:, :, None] != other[:, None]).all(-1)
+        active = words.ne(0) & unique & literal[:, None]
+
+        def evidence(ids):
+            token = logits.gather(-1, ids[:, None].expand(-1, logits.size(1), -1))
+            return (token - logits[:, :, :1]).amax(1)
+
+        positive = evidence(words)
+        negative = evidence(other).roll(len(left), 0)
+        penalty = F.softplus(1.5 - positive) + F.softplus(1.5 + negative)
+        return .2 * local + .35 * (penalty * active).sum() / active.sum().clamp_min(1)

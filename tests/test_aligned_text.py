@@ -71,3 +71,29 @@ def test_empty_mentions_and_invalid_padding():
     x[0, 14] = 5
     with pytest.raises(ValueError):
         m.generate(x)
+
+
+def test_paired_loss_infers_the_change_and_preserves_pair_order_symmetry():
+    torch.manual_seed(23)
+    model = AlignedText(32, 12, 8)
+    x = torch.zeros(4, 8, 12, dtype=torch.long)
+    x[:, 0, 0] = 4
+    x[:, 2, 0] = torch.tensor([5, 6, 9, 10])
+    fields = torch.zeros(4, 8, dtype=torch.long)
+    fields[:, 2] = torch.arange(1, 5)
+    y = torch.zeros(4, 12, dtype=torch.long)
+    y[:, :2] = x[:, [0, 2], 0]
+    x = x.flatten(1)
+    cost = model.paired_loss(x, y, fields)
+    assert cost > model.loss(x, y, fields)
+    torch.testing.assert_close(cost, model.paired_loss(x.roll(2, 0), y.roll(2, 0), fields.roll(2, 0)))
+    cost.backward()
+    for weight in (model.out.weight, model.core.edge.weight):
+        assert weight.grad.isfinite().all() and weight.grad.abs().sum() > 0
+    with pytest.raises(ValueError):
+        model.paired_loss(x[:3], y[:3], fields[:3])
+    with pytest.raises(ValueError):
+        model.paired_loss(x.repeat(2, 1), y.repeat(2, 1), fields.repeat(2, 1))
+    x[0, 0] = 7
+    with pytest.raises(ValueError):
+        model.paired_loss(x, y, fields)

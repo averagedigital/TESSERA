@@ -403,3 +403,11 @@ The blank penalty controls output length and should be calibrated on validation
 data. Expansion is truncated to the alignment length and may cut off a mention.
 An empty alignment gives an all-zero row. A correct mention does not guarantee
 a correct description of its relationship to the other fields.
+
+For training on matched records, `model.paired_loss(inputs, targets, field_ids)`
+adds a contrastive objective. Stack all originals followed by their counterparts
+in the same order. Each pair must differ in one nonempty field. Use the field
+order name, establishment type, cuisine, price range, rating, area, family
+friendliness and nearby landmark. The objective aligns changes in the workspace
+with the differing field and contrasts literal tokens for type, cuisine and area.
+Inference still accepts individual records and requires no change labels.
