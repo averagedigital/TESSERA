@@ -29,22 +29,25 @@ class ParallelText(nn.Module):
         self.output_norm = nn.LayerNorm(d)
         self.core = Exchange(d)
 
+    def encode(self,x):
+        return self.norm(self.words(x)+self.position)
+
     def solve(self,x,preview=None,rounds=4):
         if not 1<=rounds<=4:
             raise ValueError("expected one to four rounds")
         if x.ndim!=2 or x.size(1)!=len(self.position) or not x.size(0) or (x==0).all(1).any():
             raise ValueError("expected a batch of nonempty padded inputs")
-        e = self.norm(self.words(x)+self.position)
+        e = self.encode(x)
         scores = (self.slots@self.keys(e).transpose(1,2))/e.size(-1)**.5
         weights = scores.masked_fill(x[:,None]==0,-torch.inf).softmax(-1)
         initial = h = self.first(weights@e+self.slots)
         for i in range(rounds):
             h = self.core.step(initial,h,i)
             if preview is not None:
-                preview(*self.read(h))
+                preview(*self.read(h,x))
         return h
 
-    def read(self,h):
+    def read(self,h,x=None):
         h = self.final(h)
         summary = h.mean(1)
         q = self.query+self.plan(summary)[:,None]
@@ -54,7 +57,7 @@ class ParallelText(nn.Module):
         return self.out(z),self.length(summary)
 
     def forward(self,x,rounds=4):
-        return self.read(self.solve(x,rounds=rounds))
+        return self.read(self.solve(x,rounds=rounds),x)
 
     @torch.no_grad()
     def generate(self,x,rounds=4):
