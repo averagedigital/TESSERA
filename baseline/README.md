@@ -411,3 +411,19 @@ order name, establishment type, cuisine, price range, rating, area, family
 friendliness and nearby landmark. The objective aligns changes in the workspace
 with the differing field and contrasts literal tokens for type, cuisine and area.
 Inference still accepts individual records and requires no change labels.
+
+## Frozen pair operations
+
+[PairSolver](pair_solver.py) accepts two batches of aligned 96-dimensional
+floating-point embeddings. The two inputs must use a common feature space.
+For each of one to four rounds it returns a logit for left greater than right
+and a continuous sum estimate. Train with
+`PairSolver.objective(trace, greater, total)` using one binary label and one
+sum per pair. Freeze the solver before evaluating a new input encoder.
+
+`model.predict(left, right)` returns both predictions and the number of rounds
+per example. Starting at round two it stops when the predicted comparison and
+rounded sum are unchanged and the absolute changes in probability and sum
+are at most 0.1 and 0.25 respectively. Evaluation stops after four rounds.
+Near a threshold, changing precision or batch shape can change the exit depth.
+Stability does not imply correctness or guarantee faster inference.
