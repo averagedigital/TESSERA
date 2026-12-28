@@ -383,3 +383,23 @@ the targets. Use nonempty targets padded to the maximum output length.
 and decodes all positions in parallel. The readout can copy input spans
 directly. Preview words never enter the workspace. The model requires trained
 weights and matching vocabulary and field order. It may omit or repeat facts.
+
+## Latent text alignment
+
+[AlignedText](aligned_text.py) uses the same eight right-padded fields.
+The first and last fields supply the two mention targets during training.
+Reserve token 0 for padding and CTC blanks, 1 for unknown words and 2–3
+for internal mention markers. Inputs and targets omit boundary markers.
+
+Construct `AlignedText(vocab, max_length, field_classes)` with at least two
+alignment positions. For `model.loss(inputs, targets, field_ids, rounds=4)`,
+supply int64 sentences right-padded to the alignment length and eight class
+IDs per row from a shared training vocabulary of complete field values.
+Adjacent repeated labels need an intervening CTC blank.
+
+`model.generate(inputs, rounds=4, blank_penalty=1.0)` predicts mention words,
+widths and positions from the workspace. All positions are decoded in parallel.
+The blank penalty controls output length and should be calibrated on validation
+data. Expansion is truncated to the alignment length and may cut off a mention.
+An empty alignment gives an all-zero row. A correct mention does not guarantee
+a correct description of its relationship to the other fields.
