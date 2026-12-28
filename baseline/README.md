@@ -14,6 +14,22 @@ Pad with zero and start each conversation with `state=None`. The output is
 `[batch, fields, max(sizes)]`. The default width is 384. Weights and token
 dictionaries must match the training schema and are not bundled.
 
+[FactMemory](facts.py) adds optional per-field storage to a matching frozen
+Dialogue. Load a separately trained gate of the same width, then call
+`scores, state = memory.step(model, tokens, state)` with a fresh `None`
+per dialogue. Do not mix this state with `Dialogue.step` state. The gate
+predicts unrelated, assignment, replacement, confirmation and clear from
+the event and post-Exchange slots. It saves nonempty slots when combined
+write probability reaches 0.85. A replacement at 0.70 locks that field
+against ordinary writes until another replacement or a clear. Clearing
+requires an empty read and clear probability above 0.50.
+
+The live prediction takes precedence until it becomes empty. A stored slot
+then supplies the readout until a new write or clear. The GRU history stays
+separate. Reserve memory per stream is one vector and three Boolean flags
+per field. This policy can retain stale facts when the gate misses a change.
+See the [long-history tests](benchmarks.md#selective-fact-memory).
+
 For correction fine-tuning, pass student logits, integer targets and frozen
 starting-model logits to `baseline.dialogue.correction_loss`. Class zero
 is empty, and -1 marks padding. The loss favors a newly assigned value over

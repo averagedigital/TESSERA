@@ -231,6 +231,88 @@ and the Transformer 74.39% on changes. On MultiWOZ, Situation's joint score
 falls to 64.32%. The Transformer's error rate on unchanged active fields
 following a correct prediction rises from 1.74% to 2.22%.
 
+## Selective fact memory
+
+[FactMemory](facts.py) stores a separate post-Exchange slot per field.
+Train only the gate with 500 batches of 48 MultiWOZ training dialogues
+and AdamW at 0.002. Targets are unrelated, first assignment, replacement,
+confirmation and clear, with respective loss weights 1, 4, 10, 4 and 10.
+An unchanged value repeated literally by the user approximates confirmation.
+The gate receives no state labels at inference. The write and replacement
+thresholds were chosen on width-384 validation and reused at width 1,536.
+
+The following scores use the same 210 changes in 160 test dialogues and
+the replay procedure above. “Both” requires the new value with the correction
+present and the previous value when that single observation is removed.
+
+| Tracker | Short joint | Short changes | 32 | 64 | 128 | 256 | Both at 256 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Situation 10M | 65.90 | 66.98 | 59.84 | 49.68 | 39.05 | 28.10 | 11.59 |
+| With reserve 10M | 65.52 | 66.83 | 65.40 | 61.43 | 59.84 | 57.94 | 29.68 |
+| Transformer 10M | 59.28 | 72.54 | 63.49 | 61.75 | 60.16 | 57.94 | 19.37 |
+| Situation 100M | 69.29 | 72.54 | 60.16 | 47.46 | 35.08 | 25.87 | 11.27 |
+| With reserve 100M | 69.10 | 72.54 | 67.78 | 63.02 | 61.59 | 60.63 | 33.33 |
+| Transformer 102M | 59.20 | 68.57 | 61.43 | 58.57 | 57.62 | 53.65 | 20.00 |
+| Transformer 102M with reserve | 59.09 | 68.57 | 61.90 | 59.52 | 57.78 | 53.65 | 21.75 |
+
+The last row trains an equally sized gate on the frozen Transformer's
+pre-classifier states and the same observations, labels, optimizer, batch
+budget and seeds. It uses the thresholds selected for Situation without
+a separate threshold search for the Transformer. With reserves on both
+models, the 100M Situation advantage at 256 turns is 6.98 percentage
+points (95% interval 2.43 to 11.34) and 11.59 points for both cases
+(6.92 to 16.21). The second order gives 60.32% versus 55.40% on the
+corrected value and 34.92% versus 21.43% on both cases.
+
+The width-1,536 gate adds 203,141 parameters and 48 KiB of FP32 slots plus
+24 bytes of flags per stream. The original recurrent state takes 96 KiB.
+The corresponding two-layer Transformer key/value cache for eight fields
+at turn 256 takes 48 MiB in FP32. These are tensor payloads, excluding
+weights and temporary buffers. The full-history scores use batched attention.
+
+On the first order, the 100M reserve gains 34.76 percentage points over
+unassisted Situation at turn 256 and 6.98 over the unassisted Transformer
+(95% interval 2.37 to 11.37 for the latter). The paired gain over the
+Transformer is 13.33 points (8.70 to 17.99). Intervals resample the 160
+source dialogues 10,000 times with fixed seeds. Reshuffling the same pool
+of distractions gives 60.32% versus 55.08%, with 34.92% versus 18.57% on
+both cases. These orders share examples. With ordinary assignments allowed
+to overwrite corrections, Situation scores 57.14% and 32.86% on the first
+order. Repeating Exchange over recalled slots at 10M gives 57.62% and
+29.37%, compared with 57.94% and 29.68% using the stored readout directly.
+
+Protection can delay a legitimate update. Moving the correction to the
+last turn gives 65.56% immediate accuracy for Situation 100M with the
+reserve, 75.24% without it and 58.89% for the unassisted Transformer.
+On frozen DSTC2 transfer, Situation 100M scores 97.44% on explicit mentions
+and 69.12% on changes with the reserve, versus 97.44% and 69.47% without it.
+The gate also rarely identifies clears. At 10M only two of 93 clear labels
+across three seeds ranked first. The replay assumes the inserted observations
+do not revoke the tracked fact. Natural long dialogues with deletions may
+behave differently.
+
+### Spoken observations and text corrections
+
+A separate GRID experiment trains the two cores only on transcripts.
+A supervised speech adapter then learns the same 12 word codes with both
+cores frozen. Retrieve three words (command, colour and adverb) by scoring
+all 12 text probes and taking the top three. Each of 1,000 test recordings
+from two held-out speakers is paired with an earlier recording from the same
+speaker differing in one field. There are 634 distinct earlier recordings.
+The text correction contains only the new word, without a field index.
+
+| Model | Speech alone | New full spoken command | Single text correction after speech |
+| --- | ---: | ---: | ---: |
+| Situation, 27,489 parameters | 76.53 | 77.00 | 83.50 |
+| Transformer, 27,552 parameters | 70.33 | 67.77 | 82.57 |
+| Direct word matching with field dictionary | 80.60 | 80.60 | 86.47 |
+
+After a text correction, Situation scores 2.73% without the prior speech
+and 7.03% with shuffled speech. Projecting each audio vector onto its
+nearest word code gives 86.53% for all three methods. These constructed
+contrasts test closed-vocabulary transfer with a single update. They do
+not use the dialogue reserve or measure long-term speech retention.
+
 ## Feedback between turns
 
 [Feedback](../loops/feedback.py) controls whether the next GRU step receives
