@@ -13,6 +13,11 @@ TESSERA studies this question with small recurrent models. The diagram above sho
 one round of the adaptive segmentation model. The operator and spoken motion
 models have separate training protocols and checkpoints.
 
+For online state tracking, [Stream](baseline/README.md#streaming-model)
+bundles the encoders, Situation, Exchange, selective memory and parallel
+field decoder in one checkpoint per task. See the [dialogue and speech
+comparisons](baseline/benchmarks.md#integrated-streaming-model).
+
 ## Inside the core
 
 The [operator workspace](baseline/README.md#operator-workspace) separates

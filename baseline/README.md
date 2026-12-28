@@ -3,6 +3,55 @@
 [Benchmark tables](benchmarks.md) cover model size, streaming memory,
 field replacement, multimodal recall and Transformer controls.
 
+## Streaming model
+
+[Stream](stream.py) is the inference entry point for state tracking.
+One file contains the vocabulary, ordered fields, value IDs, encoders,
+Situation, Exchange, FactMemory and the profile's control weights.
+Checkpoints and input features are not included in the repository.
+
+```python
+from baseline.stream import Stream
+
+model = Stream.load("dialogue.pt")
+first = model.step(model.tokens("", "I need a hotel in the west"), adaptive=True)
+next_turn = model.step(model.tokens("What price?", "Cheap, in the north"),
+                       first.state, adaptive=True)
+ids = next_turn.logits.argmax(-1)[0].tolist()
+answer = {field: next(word for word, i in book.items() if i == index)
+          for field, book, index in zip(model.fields, model.values, ids)}
+```
+
+Pass no state when starting a new dialogue. Keep the same batch order
+throughout a stream. `model.save(path)` saves the model without active
+conversations. The loader checks dimensions, IDs and masks. Preserve the
+original field order and verify the file checksum before loading. Equal-size
+field permutations cannot be inferred from the tensors.
+
+- **Dialogue** uses eight fixed fields. Both sizes support two rounds by
+  default. With `adaptive=True`, a learned controller estimates whether
+  another round will change a prediction. A nonempty disagreement with the
+  previous reserve forces the second round. The controller stops only when
+  every field passes its risk threshold. During recall, a nonempty proposal
+  with assignment plus replacement probability of at least 0.25 can change
+  the answer for this turn without changing the saved fact.
+- **GRID** uses three fields and two rounds. Call
+  `spoken = model.listen(features)` on unstandardized GRID spectral features
+  of shape `[batch, 96, 72]`. For a single example, follow with
+  `model.step(model.tokens("", "blue"), spoken.state)`. Both inputs use
+  the same recurrent state and reserve. The audio adapter is specific to
+  GRID. The dialogue weights do not accept GRID features.
+- **Encoded observations** enter through `model.observe(event, state)`,
+  where `event` has shape `[batch, fields, width]` and must match the
+  model's learned representation.
+
+Each result includes parallel logits, updated state, actual rounds per
+stream, action probabilities, previous reserve occupancy (`valid`) and
+disagreement (`conflict`). Adaptive reads also return first-round
+`trust`, the estimated probability that the previous fact remains correct.
+Interpret it only where `valid` is true. The trust estimate is diagnostic.
+The separate risk output controls depth. See [measurements and limitations](benchmarks.md#integrated-streaming-model).
+
 ## Streaming references
 
 [Dialogue](dialogue.py) wraps [Situation](../loops/situation.py) for fixed

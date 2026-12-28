@@ -313,6 +313,79 @@ nearest word code gives 86.53% for all three methods. These constructed
 contrasts test closed-vocabulary transfer with a single update. They do
 not use the dialogue reserve or measure long-term speech retention.
 
+## Integrated streaming model
+
+[Stream](README.md#streaming-model) combines the pretrained Situation
+tracker, correction training and selective memory. For each width, keep
+the original write gate frozen and fine-tune the tracker for 240 updates.
+Use the correction training protocol above with rates 0.00005 at width 384
+and 0.0000125 at width 1,536. Fit a separate two-output controller on the
+first 500 MultiWOZ validation dialogues and choose its threshold on the
+remaining 500. The controller sees live and stored class probabilities,
+write evidence and the strongest other-field activity. Its targets are
+previous fact validity and a change of live class between rounds.
+
+The tables report means over seeds 17, 29 and 41 after checkpoint reload.
+The same MultiWOZ test set has been reused for development. The adaptive
+rows include the temporary read override described in the API.
+
+| Model | Joint | Changed | Silent retention | DSTC2 changes | Mean rounds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10M original with reserve | 65.52 | 66.83 | 89.82 | 50.88 | 2 |
+| 10M corrected | 65.29 | 69.68 | 89.86 | 59.65 | 2 |
+| 10M corrected, adaptive | 65.23 | 69.84 | 89.90 | 59.30 | 1.48 |
+| 100M original with reserve | 69.10 | 72.54 | 90.05 | 69.12 | 2 |
+| 100M corrected | 69.11 | 75.87 | 90.08 | 75.61 | 2 |
+| 100M corrected, adaptive | 69.07 | 75.56 | 90.12 | 75.96 | 1.46 |
+
+For valid prior slots at 100M the Brier score falls from 0.1094 using the
+saved maximum class probability to 0.0747 using learned trust. Lower is
+better. The adaptive rule stops when estimated change risk is at most
+0.03 for every field and there is no conflict. Fewer rounds do not
+guarantee faster GPU execution.
+
+| Controlled replay | Correct at 256 | Both at 256 | Correction moved to last turn |
+| --- | ---: | ---: | ---: |
+| 10M corrected | 58.73 | 30.79 | 68.41 |
+| 10M corrected, adaptive | 59.37 | 31.43 | 74.60 |
+| 100M corrected | 62.06 | 34.92 | 66.35 |
+| 100M adaptive without temporary override | 62.22 | 35.24 | 66.03 |
+| 100M corrected, adaptive | 62.22 | 35.24 | 75.40 |
+
+The replay uses the same 210 changes and paired controls as the selective
+memory table. On the second ordering, adaptive 100M scores 62.54% on the
+corrected value and 35.71% on both cases. Moving the correction to turn
+224 yields 76.19% immediately and 59.21% after 32 further turns. A correct
+temporary read does not guarantee durable replacement. The earlier
+Transformer comparisons did not use this correction and routing recipe.
+
+### Shared speech and text state
+
+The GRID profile uses the same streaming interface with its own 32-wide
+tracker, three fields, two fixed rounds and a speech adapter. Train on
+text with an update after zero to six unrelated fragments, predicting
+empty for fields without evidence at that step. Freeze the text encoder,
+tracker, write gate and decoder. Fit the audio encoder to the text event
+vectors. At inference an actual recording initializes memory and a single
+text word updates it. The model receives no change mask.
+
+| Exact three-field accuracy | Percent |
+| --- | ---: |
+| Speech alone | 85.57 |
+| Speech followed by text correction | 89.47 |
+| Same correction with blank speech | 0.13 |
+| Same correction with shuffled speech | 6.73 |
+| Corrected state after 256 fragments | 89.47 |
+| Both corrected and unchanged controls at 256 | 85.80 |
+| Correction after 256 fragments | 89.47 |
+
+The 1,000 targets use the held-out speakers and pair construction described
+above. Distractors are preposition, letter and digit fragments drawn from
+other held-out GRID transcripts. They exclude the three tracked fields.
+This measures retention in a restricted vocabulary. The tracker decodes
+three fixed fields, unlike the earlier word-probe experiment. No matched
+Transformer was trained for this new protocol.
+
 ## Feedback between turns
 
 [Feedback](../loops/feedback.py) controls whether the next GRU step receives
