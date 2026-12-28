@@ -332,3 +332,54 @@ alphabetically sorted training speakers within the chosen split.
 
 Change the active model, its training entry point, tests and instructions
 together. Preserve old protocols under their original import paths.
+
+## Shared classification workspace
+
+[MultiTask](multitask.py) accepts `exchange` or `multiscale`. Each task
+specifies one or two ordered channels and a class count. Use a feature width
+for floating-point sequences shaped `[batch, time, width]`, or `"tokens"`
+for int64 sequences shaped `[batch, time]` with IDs 0–16383 and padding 0.
+In a two-channel task, pass `None` for one missing channel to preserve the
+other channel's position.
+
+```python
+from baseline.multitask import MultiTask
+
+model = MultiTask("multiscale", {"caption": ((64, "tokens"), 3)})
+logits, verifier = model("caption", (features, tokens), rounds=4)
+```
+
+The example requires standardized features and initializes untrained weights.
+The two outputs hold class logits and verifier logits at every round.
+Use `model.objective(logits, verifier, labels)` with a class ID per example
+to supervise every round and fit the separate correctness estimate.
+`predict(name, inputs, threshold)` returns class IDs and one-based exit depths
+at the first verifier logit crossing or the final round. The budget is 1–8.
+A shorter average depth does not guarantee lower batched latency.
+
+For `predict_raw`, call `calibrate(stats, thresholds)` with a per-task sequence
+of training (mean, positive scale) vector pairs, `None` for token channels,
+and one validation logit threshold per task. The raw input is a feature
+sequence before standardization. Save `model.checkpoint()` with
+`torch.save` and load it with `baseline.multitask.restore(path)`.
+
+For acoustic classification use `"spectrum"` as a channel type with
+32 time frames and 64 frequency bands. The adapter combines adjacent frame
+pairs with local time-frequency features. To adapt a frozen classifier,
+retain its task key and class order, load the shared parameters and train
+only the replacement adapter. The verifier needs its own calibration before
+early exit on a new channel.
+
+## Parallel text from structured fields
+
+[PhraseText](phrase.py) accepts a vocabulary size and a maximum output length.
+Arrange each record as eight ordered fields of twelve tokens each, right-pad
+each field, then flatten to a 96-element int64 row. Reserve 0 for padding,
+1 for unknown words and 2–3 for boundary markers. Omit boundary markers from
+the targets. Use nonempty targets padded to the maximum output length.
+
+`model.loss(inputs, targets, rounds=4)` trains four alternative sentence plans.
+`model.generate(inputs, rounds=4)` chooses a single plan, predicts length
+and decodes all positions in parallel. The readout can copy input spans
+directly. Preview words never enter the workspace. The model requires trained
+weights and matching vocabulary and field order. It may omit or repeat facts.
