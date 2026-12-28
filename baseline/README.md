@@ -1,5 +1,25 @@
 # TESSERA baselines
 
+[Benchmark tables](benchmarks.md) cover model size, streaming memory,
+field replacement, multimodal recall and Transformer controls.
+
+## Streaming references
+
+[Dialogue](dialogue.py) wraps [Situation](../loops/situation.py) for fixed
+field vocabularies. Give `Dialogue(vocabulary, sizes)` the vocabulary size
+including padding and a class count per field. Each call to
+`scores, state = model.step(tokens, state)` takes integer tokens shaped
+`[batch, 2, words]` for the previous system reply and current user message.
+Pad with zero and start each conversation with `state=None`. The output is
+`[batch, fields, max(sizes)]`. The default width is 384. Weights and token
+dictionaries must match the training schema and are not bundled.
+
+[EpisodeBuffer](episodic.py) stores a bounded history for cosine retrieval.
+Use `EpisodeBuffer(32, 64, 42, bits=4)` for 42 key/value pairs in 2,016 bytes
+of packed payload. Call `append(key, value)` with vectors in [-1, 1] and
+`lookup(query)` to retrieve a decoded value. Very small keys can quantize
+to zero and are rejected.
+
 ## TESSERA-1
 
 [One](one.py) shares a recurrent workspace across six classification tasks.
