@@ -7,10 +7,67 @@ Training data, checkpoints and benchmark runners are not bundled here.
 
 ## TESSERA Joint
 
-[Joint](../docs/joint.md) uses one adaptive Situation core for all rows.
-The pinned column reports the pre-production checkpoint (seed 17). Other
-columns average three runs. These are development comparisons on reused
-datasets, outside the [20-task evaluation](../docs/evaluation.md).
+### Joint Continuous
+
+[Joint Continuous](../docs/joint.md) is the current pre-production baseline.
+The pinned column gives seed 17. Other columns average seeds 17, 29 and 41.
+All results below are development comparisons on reused data, outside
+the [20-task evaluation](../docs/evaluation.md).
+
+Each model trained independently from scratch. Each of 2,400 AdamW updates
+combined GRID, GQA, MultiWOZ, MSC, QMSum and arithmetic on USPS images
+through one core. The architectures used the same batch schedule, input
+augmentation and encoder initialization. The pre-calibration column matches
+the Transformer training protocol. Joint then refit only its 129 stopping
+parameters using the outcomes of one versus two rounds on training examples.
+ABA reuses its first Transformer block on the third pass.
+
+| Accuracy (%) | Pinned | Joint Continuous | Before calibration | Transformer | ABA | Previous Joint |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GRID | 79.60 | 79.63 | 79.57 | 79.83 | 78.47 | 80.77 |
+| GQA | 59.44 | 59.79 | 59.79 | 59.51 | 59.54 | 59.47 |
+| MultiWOZ | 61.85 | 61.76 | 58.58 | 51.65 | 52.11 | 62.64 |
+| MSC | 10.15 | 9.84 | 9.92 | 9.39 | 9.75 | 9.37 |
+| QMSum | 47.13 | 46.04 | 46.86 | 44.95 | 40.44 | 47.40 |
+| Five-task mean | 51.63 | 51.41 | 50.94 | 49.07 | 48.06 | 51.93 |
+
+The mean exceeds both Transformer controls but trails the previous Joint
+by 0.52 percentage points. GRID and QMSum fell by more than one point.
+The model missed the retention targets of at most 0.5 points of mean loss
+and at most one point of loss per task. The pinned mean was 51.63% versus
+51.59% for the previous seed 17. Its GRID score fell from 81.70% to 79.60%.
+
+### Continuous arithmetic after multimodal training
+
+The visual encoder emits 128 features directly. No digit classifier or
+ten-class basis enters inference. The targets are supervised arithmetic
+outcomes. For transfer, only a copy of the visual encoder adapted for
+400 steps to 500 matched pairs of projected meshes and contact maps.
+The core and readout stayed frozen. The pinned file includes the adapted
+touch encoder. The [sensor protocol](#from-object-silhouettes-to-real-touch)
+uses 100 separate test objects and averages both mixed input orders.
+
+| Accuracy (%) | Pinned | Joint Continuous | Before calibration | Transformer | ABA |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| USPS, operation mean | 81.28 | 83.65 | 83.65 | 74.47 | 75.16 |
+| USPS, all four correct | 60.62 | 65.73 | 65.73 | 49.00 | 50.52 |
+| Two projections | 65.62 | 68.94 | 68.94 | 53.96 | 54.49 |
+| Mixed, no adaptation | 26.77 | 28.50 | 28.50 | 23.48 | 23.96 |
+| Mixed, shuffled objects | 22.53 | 18.67 | 18.65 | 16.17 | 17.92 |
+| Mixed, matched objects | 36.35 | 38.81 | 38.80 | 26.76 | 27.40 |
+| Two touches | 21.60 | 23.91 | 23.89 | 16.64 | 16.02 |
+
+The [arithmetic-only experiment](#continuous-inputs-and-sensor-transfer)
+trained from scratch reached 87.25% on USPS and 41.03% on mixed inputs
+with vector matching. Training on all six objectives reduced those scores
+to 83.65% and 38.81%. The older AudioMNIST and FSDD interface consumes
+external probability vectors and is available with the previous checkpoint.
+
+### Previous Joint with digit probabilities
+
+In the following historical tables, pinned refers to the previous adaptive
+seed 17 checkpoint. The earlier training procedure shared encoders across
+architectures.
 
 ### Shared multimodal training
 
