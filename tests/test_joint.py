@@ -136,3 +136,58 @@ def test_stop_boundary_matches_sparse_execution(bias, expected):
         sparse, actual = core.eval().sequence(x)
     assert depth.eq(expected).all() and actual.eq(expected).all()
     torch.testing.assert_close(dense, sparse)
+
+
+def continuous():
+    torch.manual_seed(41)
+    return Joint(vocab={"north": 2}, fields=("a", "b"), values=[{"": 0, "x": 1}] * 2,
+                 vocabulary=tuple(map(str, range(512))), idf={}, unknown=1., d=16,
+                 adaptive=True, continuous=True)
+
+
+def test_continuous_sensor_pairs_share_core_and_reload(tmp_path):
+    model = continuous().eval()
+    a, b = torch.rand(2, 1, 24, 24), torch.rand(2, 1, 24, 24)
+    pairs = [("image", "image"), ("image", "touch"), ("touch", "image"), ("touch", "touch")]
+    scores = [model.calculate_images(a, b, sensors=p) for p in pairs]
+    for result in scores:
+        assert result.shape == (2, 4)
+        assert torch.autograd.grad(result.sum(), model.core.core.edge.weight)[0].abs().max() > 0
+    assert not torch.allclose(scores[0], scores[1])
+    assert not torch.allclose(scores[0], scores[2])
+    path = tmp_path / "continuous.pt"
+    model.save(path)
+    restored = Joint.load(path)
+    for pair, result in zip(pairs, scores, strict=True):
+        torch.testing.assert_close(restored.calculate_images(a, b, sensors=pair), result, rtol=0, atol=0)
+    torch.testing.assert_close(restored.calculate_images(a, b), scores[0])
+    x = model.tokens("", "north")
+    torch.testing.assert_close(restored.dialogue(x), model.dialogue(x))
+
+
+def test_sensor_contracts_are_distinct():
+    model = continuous()
+    x = torch.rand(2, 1, 24, 24)
+    with pytest.raises(ValueError, match="probabilities"):
+        model.calculate(torch.eye(10), torch.eye(10))
+    with pytest.raises(ValueError, match="continuous"):
+        small().calculate_images(x, x)
+    with pytest.raises(ValueError, match="sensor"):
+        model.calculate_images(x, x, sensors=("image", "audio"))
+    for bad in (x[:0], x[:1], x.squeeze(1), x.long(), x * torch.nan, x + 2):
+        with pytest.raises(ValueError):
+            model.calculate_images(x, bad)
+
+
+def test_normalize_digit_maps():
+    from loops.joint import normalize_digits
+
+    x = torch.zeros(2, 1, 16, 16)
+    x[0, 0, 3:12, 4:6] = 1
+    x[1] = x[0] * 255
+    y = normalize_digits(x)
+    assert y.shape == (2, 1, 24, 24) and y.min() >= 0 and y.max() > .5
+    torch.testing.assert_close(y[0], y[1])
+    for bad in (x[:, :, :10], x * torch.inf, x[:0], x.long()):
+        with pytest.raises(ValueError):
+            normalize_digits(bad)
