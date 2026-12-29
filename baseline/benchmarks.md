@@ -303,6 +303,61 @@ Timings are illustrative shared-GPU measurements for seed 17 at batch one,
 excluding the encoder. State counts exclude weights and temporary tensors.
 The Transformer caches keys and values for all eight field streams.
 
+## Continued training of Joint Continuous
+
+This comparison starts from the calibrated Joint Continuous weights
+and the corresponding supervised Transformer for each seed. The same
+core serves the six original tasks, masked and future prediction on
+four streams, audiovisual context matching with an exponential moving
+average teacher, and a delayed order readout. The touch encoder stays
+fixed. The Joint candidate has 8,485,868 parameters including training
+heads. Teachers are used only during training.
+
+After 1,200 additional updates, validation selects the largest fraction
+of the change to existing weights from 1, 0.5, 0.25, 0.1 and 0.05 that
+limits each of the five validation drops to 0.5 points and their average
+drop to 0.25 points. This rule was introduced after observing a dialogue
+validation drop. Joint retained 0.25, 0.1 and 0.5 for seeds 17, 29 and 41.
+The Transformer retained 1 for each seed. Added weights are kept in full.
+The Transformer touch alignment was fitted again before continuation
+and held fixed on both sides of this comparison.
+
+| Accuracy (%) | Joint before | Joint after | Transformer before | Transformer after |
+|---|---:|---:|---:|---:|
+| GRID | 79.63 | 79.93 | 79.83 | 79.70 |
+| GQA | 59.79 | 59.81 | 59.51 | 59.52 |
+| MultiWOZ | 61.76 | 61.18 | 51.65 | 51.55 |
+| MSC | 9.84 | 9.82 | 9.39 | 9.40 |
+| QMSum | 46.04 | 46.31 | 44.95 | 44.54 |
+| Five-task mean | 51.41 | 51.41 | 49.07 | 48.94 |
+| USPS per operation | 83.65 | 83.65 | 74.47 | 74.58 |
+| USPS all four | 65.73 | 65.68 | 49.00 | 48.96 |
+| Mixed image and touch | 38.81 | 38.72 | 26.84 | 27.01 |
+| Touch only | 23.91 | 23.91 | 16.85 | 16.78 |
+
+The frozen [four-stream probes](#shared-pretraining-across-four-streams)
+give PushT recall RMSE of 13.88 for Joint and 14.70 for Transformer.
+Restoring the original Joint core with the new encoder gives 13.87.
+Randomly resetting that core gives 14.21. The gain over random reset
+falls short of 5%. ALOHA displacement RMSE is 0.0562 versus 0.0483,
+and SO-101 RMSE is 4.44 versus 3.90. The delayed order readout scores
+50.03% for both models with a four-step wait. It uses the live speech
+encoders and mixed-speaker training batches, unlike the separate
+[delayed control](#delayed-audiovisual-decisions). Retaining the
+supervised scores did not reproduce the separate memory and order results.
+
+MultiWOZ fell by 1.19 points for seed 41. The average hides this
+individual regression.
+
+An exploratory follow-up continued seed 17 for another 1,200 updates
+with frozen teachers from the context-matching and four-stream models.
+The student matched similarities between hidden states. No teacher is
+needed at inference. Joint recall RMSE improved from 14.06 to 12.93
+(Transformer 13.36). With the same updated encoder and the original
+Joint core the error was 12.89, so this improvement cannot be attributed
+to the new core weights. The five-task means were 51.58% and 49.28%
+for this seed. The pre-production checkpoint remains unchanged.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
