@@ -536,3 +536,33 @@ rounded sum are unchanged and the absolute changes in probability and sum
 are at most 0.1 and 0.25 respectively. Evaluation stops after four rounds.
 Near a threshold, changing precision or batch shape can change the exit depth.
 Stability does not imply correctness or guarantee faster inference.
+
+### Isolated spoken digits
+
+[DigitAudio](digit_audio.py) accepts one isolated digit per recording.
+For a mono 16 kHz waveform in a one-dimensional float32 CPU tensor, use
+`loops.domains.spectrum(samples, 32)`. Stack the results into a nonnegative
+float32 tensor of shape `[batch, 32, 64]` without further normalization.
+
+Load a matching checkpoint with `DigitAudio.load(path)`. Calling the model
+returns ten logits in digit order. The encoder uses the lower 28 frequency
+bands and requires nonzero energy there. For a solver trained with a fixed
+digit table, `model.encode(spectra, codebook)` selects the predicted digit's
+row from a separate `[10, 96]` floating-point table on the same device.
+Only use the table associated with that solver. Matching widths alone do
+not guarantee compatible embeddings.
+
+### Next-utterance word forecast
+
+[WordForecast](forecast.py) is a separate English dialogue model.
+Load a trusted checkpoint with `m = WordForecast.load(path)`.
+Pass one to 32 chronological utterances to `m.tokens(turns)`.
+The tokenizer keeps the first 48 lowercase ASCII alphanumeric tokens
+per utterance. Call `m(tokens, roles)` with integer inputs of shape
+`[batch, turns, 48]` and `[batch, turns]` on the model device.
+Use 0 for user and 1 for system. At position t the model predicts a
+word in the next utterance using only turns through t. The last axis
+indexes `m.words`, a fixed set of 2,048 words excluding the 50 most
+frequent training words. This head predicts one content word, without
+generating the reply. For longer conversations keep the last 16 turns
+when starting a new block and score only new positions.
