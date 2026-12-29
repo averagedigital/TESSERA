@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from baseline.aligned_text import AlignedText
-from tessera import Reference
+from tessera import Reference, Workspace
 from loops.grid_speech import GridSpeech
 from test_alpha import tiny, clip
 
@@ -56,6 +56,10 @@ def test_load_complete_reference(tmp_path):
     model = Reference.load(tmp_path, 17)
     assert not any(module.training for module in model.modules())
     assert model.vocabulary == tuple(vocab)
+    Workspace(model).save(tmp_path / "shared-17.pt", seed=17)
+    joined = Reference.load(tmp_path, 17, workspace=True)
+    words = model.memory.tokens("", "north")
+    assert joined.workspace.text(joined, words).shape == (1, 64)
     v, a = clip()
     torch.testing.assert_close(model.recognize(v, a), grid.adaptive(v, a, cutoff=.73))
     state = None

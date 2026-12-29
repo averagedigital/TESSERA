@@ -39,3 +39,41 @@ print(model.memory.fields, second.logits.argmax(-1), second.rounds)
 
 Use the same device for inputs and model. Keep the original three files together.
 A bare state dictionary omits the vocabularies, field schema and speech threshold.
+
+## Joint retrieval
+
+Place the matching `shared-17.pt` alongside the three profile directories.
+Enable it explicitly when loading. A missing file raises an error.
+
+```python
+from tessera import Reference
+
+model = Reference.load("tessera/weights", seed=17, workspace=True)
+space = model.workspace
+query = space.text(model, model.memory.tokens("", "A restaurant near the river"))
+# Given a batch of restaurant records in the language format above
+def retrieve(records):
+    codes = space.record(model, records)
+    return (query @ codes.T).argmax(dim=1)
+```
+
+`space.speech(model, video, audio)`, `space.record(model, ids)` and
+`space.text(model, tokens)` return unit vectors of shape `[B,64]`.
+Candidate banks can mix clips and records. Scores are cosine similarities.
+Ranking always selects a candidate, even when no match exists.
+
+The speech adapter reads six pooled states after two rounds. The record
+adapter reads sixteen language slots after four rounds. The text adapter
+uses the current utterance embedding and the mean of the updated dialogue
+slots for one turn with empty history. Each adapter produces four slots.
+One Exchange update and one projection are shared across inputs.
+The retrieval branch leaves the native decoding and stopping paths intact.
+It does not write back to the dialogue state or generate an answer from a clip.
+
+For training, keep the reference in evaluation mode and optimize only
+`space.parameters()`. Pair a clip with its transcript and a restaurant
+record with its human description. Use the same text adapter for both.
+`space.alignment(left, right)` expects corresponding rows and uses the other
+rows as negatives. Sum the losses of both paired batches per update.
+Use 256 distinct examples per batch, AdamW at 0.001 and cosine decay to
+zero over 1,200 updates. Save with `space.save(path, seed=17)` for seed 17.

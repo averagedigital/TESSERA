@@ -7,6 +7,7 @@ from torch import nn
 from baseline.aligned_text import AlignedText
 from baseline.stream import Stream
 from loops.grid_speech import GridSpeech
+from tessera.workspace import Workspace
 
 
 class Reference(nn.Module):
@@ -16,6 +17,8 @@ class Reference(nn.Module):
         super().__init__()
         if not 0 < cutoff < 1:
             raise ValueError("invalid speech cutoff")
+        self.seed = None
+        self.workspace = None
         self.grid = grid
         self.cutoff = cutoff
         self.memory = None
@@ -45,7 +48,7 @@ class Reference(nn.Module):
         return self.language.generate(tokens, rounds=4, blank_penalty=1.)
 
     @classmethod
-    def load(cls, folder, seed):
+    def load(cls, folder, seed, *, workspace=False):
         """Load a complete reference from the original three checkpoint formats."""
         thresholds = {17: .73, 29: .82, 41: .80}
         if seed not in thresholds:
@@ -55,6 +58,7 @@ class Reference(nn.Module):
         grid.load_state_dict(torch.load(root / "grid_speech" / f"av-{seed}.pt",
                                         map_location="cpu", weights_only=True))
         model = cls(grid, cutoff=thresholds[seed])
+        model.seed = seed
         model.attach_memory(Stream.load(root / "stream" / f"consolidated-{seed}.pt"))
         data = torch.load(root / "aligned" / f"aligned-{seed}.pt",
                           map_location="cpu", weights_only=True)
@@ -63,4 +67,6 @@ class Reference(nn.Module):
                                len(data["classes"]))
         language.load_state_dict(data["model"])
         model.attach_language(language)
+        if workspace:
+            model.workspace = Workspace.load(root / f"shared-{seed}.pt", model, seed=seed)
         return model.eval()
