@@ -3,6 +3,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/modules.md#reference-architecture">Architecture</a> ·
+  <a href="tessera/">Reference model</a> ·
   <a href="#experiments">Experiments</a> ·
   <a href="baseline/benchmarks.md">Benchmark results</a> ·
   <a href="docs/manifesto.md">Manifesto</a>
