@@ -5,6 +5,109 @@ seeds 17, 29 and 41 unless specified. MultiWOZ has been used in prior
 model development. The tables describe separate models and protocols.
 Training data, checkpoints and benchmark runners are not bundled here.
 
+## TESSERA Joint
+
+[Joint](../docs/joint.md) uses one adaptive Situation core for all rows.
+The pinned column reports the pre-production checkpoint (seed 17). Other
+columns average three runs. These are development comparisons on reused
+datasets, outside the [20-task evaluation](../docs/evaluation.md).
+
+### Shared multimodal training
+
+The input encoders and output heads received equally weighted losses from
+three cores on the same batches for 2,400 updates. Each prediction uses only
+one core. Joint has 384,002 core parameters. The causal Transformer has
+496,128. ABA repeats its first Transformer block on the third pass and has
+380,096. All use width 128. Joint before calibration is the matched training
+comparison. The calibrated model received extra supervision on training
+examples where one and two rounds gave different outcomes. Only the 129
+stopping parameters were refit.
+
+| Metric (%) | Pinned | Joint | Joint before calibration | Transformer | ABA |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GRID three-word exact | 81.70 | 80.77 | 80.90 | 79.57 | 77.77 |
+| GQA balanced yes/no | 59.44 | 59.47 | 59.40 | 59.32 | 59.34 |
+| MultiWOZ eight-field joint | 61.64 | 62.64 | 57.89 | 54.69 | 55.67 |
+| MSC next content word hit@1 | 9.65 | 9.37 | 9.26 | 9.41 | 9.23 |
+| QMSum evidence hit@1 | 45.49 | 47.40 | 47.54 | 43.58 | 42.90 |
+| Five-task mean | 51.59 | 51.93 | 51.00 | 49.31 | 48.98 |
+| AudioMNIST arithmetic | 79.24 | 75.76 | 75.52 | 59.97 | 61.19 |
+| FSDD arithmetic | 57.41 | 54.17 | 53.94 | 43.96 | 46.63 |
+
+The mean weights the first five rows equally. GQA uses frozen DINOv3
+features. MSC predicts one of 512 words. QMSum ranks candidates using
+lexical features. For Joint versus Transformer, only MultiWOZ had a paired
+95% bootstrap interval excluding zero among those five tasks (+6.92 to
++8.95 percentage points, 10,000 resamples of dialogues after averaging
+seeds). GRID has only two held-out speakers. Joint scored 81.63% on audio
+alone and 3.80% on video alone. These results do not establish a benefit
+from adding video.
+
+### Transfer to pen trajectories and tactile measurements
+
+The frozen cores learned four operations on pairs of SVHN digit predictions.
+The same input probability vectors and output head are used across cores
+within each seed. The test covers all 36 ordered digit combinations with
+absolute gaps of 1, 4 or 7, disjoint from the 64 training combinations.
+Scores average exact rounded answers for sum, directed difference, maximum
+and absolute difference. The same rule metric applies to the two spoken
+digit datasets above.
+
+- [Pen trajectories](https://huggingface.co/datasets/MLLab-TS/pen_digits)
+  use 16 coordinates verified row by row against [UCI](https://archive.ics.uci.edu/dataset/81/pen+based+recognition+of+handwritten+digits).
+  UCI supplies the ten digit labels and the writer split (7,494 train,
+  3,498 test). The binary target in the mirror is unused.
+- [Real Tactile MNIST](https://huggingface.co/datasets/TimSchneider42/tactile-mnist-touch-real-single-t256-64x64)
+  uses 256 GelSight measurements per object, 500 training objects and
+  100 separate test objects. Spatial maps retain an 8 × 8 grid of local
+  contact magnitudes per touch. Offsets are estimated from training data.
+
+With target labels, separate classifiers learn single digits only. Without
+target labels, a shared classifier learns from 7,291 [USPS scans](https://huggingface.co/datasets/flwrlabs/usps).
+Pen traces are rasterized and contact maps are normalized by spatial moments.
+For each sensor, an external alignment step selects one of eight rotations
+and reflections by maximizing the entropy of the mean prediction minus
+the mean prediction entropy on up to 2,000 unlabeled training inputs.
+The classifier sees no paired examples across sensors. This protocol
+assumes common digit shapes and a shared ten-class output space. The
+core does not discover a mapping between arbitrary symbols.
+
+| Target digit labels | Ordered inputs | Pinned (%) | Joint (%) | Transformer (%) | ABA (%) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Yes | Pen, pen | 76.97 | 73.36 | 58.22 | 58.94 |
+| Yes | Touch, touch | 24.31 | 25.49 | 21.90 | 22.34 |
+| Yes | Pen, touch | 43.26 | 42.08 | 34.51 | 34.12 |
+| Yes | Touch, pen | 40.49 | 41.16 | 32.22 | 34.03 |
+| Yes | Mixed mean | 41.88 | 41.62 | 33.37 | 34.07 |
+| No | Pen, pen | 27.12 | 23.10 | 21.69 | 21.62 |
+| No | Touch, touch | 20.49 | 21.13 | 18.82 | 19.75 |
+| No | Pen, touch | 29.17 | 26.55 | 23.19 | 23.01 |
+| No | Touch, pen | 28.40 | 26.88 | 22.75 | 23.59 |
+| No | Mixed mean | 28.78 | 26.71 | 22.97 | 23.30 |
+
+Each mixed mean weights the two input orders equally. There are 12,060
+pen-only pairs and 360 pairs per other row. Objects recur across pairs.
+Spatial features were developed after evaluating a simpler sensor with
+one magnitude per touch (supervised mixed mean 36.98% for Joint and
+31.23% for Transformer). The same test objects were reused.
+
+### Mixed inputs without target labels
+
+| Model | Sum | Difference | Maximum | Absolute difference | All four correct |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Joint | 28.38 | 27.59 | 34.49 | 16.39 | 10.42 |
+| Transformer | 20.00 | 19.86 | 32.64 | 19.40 | 5.60 |
+| ABA | 19.35 | 20.74 | 30.51 | 22.59 | 5.74 |
+
+Joint scored 28.78%, 26.63% and 24.72% across seeds versus 25.38%,
+21.77% and 21.77% for Transformer. Single-digit recognition averaged
+59.57% for pen and 48.33% for touch. Keeping the original orientations
+reduced Joint's mixed mean to 10.08%. Averaging predictions over all eight
+orientations gave 10.52%. With alignment, cyclically shifting the digit
+channels gave 15.31%, disabling Exchange gave 8.33% and replacing the
+trained core with a random one gave 7.86%. These controls measure
+dependence on the input representation and trained weights.
+
 ## Dialogue state at 10 million parameters
 
 [Situation](../loops/situation.py) with the [dialogue adapter](dialogue.py)
