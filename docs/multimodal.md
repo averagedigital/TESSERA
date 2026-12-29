@@ -158,3 +158,24 @@ In Python pass that one-dimensional tensor (0.24–10 seconds) to
 For a standard GRID command use `voice PATH` (2.88 or 3 seconds, first
 2.88 seconds used). This path also works with original Alpha weights
 without `--spoken`. Both paths write a latent vector before decoding words.
+
+### Selective speech and text updates
+
+Use `python -m loops.alpha_cli --intent CHECKPOINT` with IntentAlpha weights.
+After observing a clip, try `update please make it green`, `listen five.wav`,
+`reply digit` and `ask`. A declined update prints `unchanged`. The legacy
+`voice` and `correct` commands still force updates.
+
+The audio classifier distinguishes isolated English digits, requests for
+a GRID colour and unrelated audio. It consumes PCM directly. A rejected
+route or conflicting field prediction leaves all six vectors untouched.
+The classifier can reject valid requests and can accept unrelated audio.
+Training domains differ for digits and colours. Short digit recordings
+from other sources may be misclassified.
+
+Text updates accept English phrases containing one supported colour or
+spelled-out digit. A word-based classifier scores the request, with guards
+for ambiguous and negative input. This does not resolve general negation.
+`reply FIELD` predicts four positions in parallel using a learned agreement
+and copy plan. The field name and the value read from memory are the only
+copy sources. It cannot generate unrestricted sentences.

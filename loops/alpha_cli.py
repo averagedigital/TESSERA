@@ -62,8 +62,16 @@ def decode_voice(path):
     return torch.frombuffer(bytearray(pcm), dtype=torch.int16)
 
 
+def describe_update(session, field):
+    if field is False:
+        return "unchanged"
+    return session.reply() if field is None else session.reply(field)
+
+
 @torch.inference_mode()
 def run(model, lines, device):
+    from loops.intent import IntentConversation
+
     session = model.start()
     interactive = lines is sys.stdin and sys.stdin.isatty()
     for line in lines:
@@ -79,8 +87,7 @@ def run(model, lines, device):
                 session.correct(arg)
                 result = session.ask()
             elif command == "update" and arg:
-                session.update(arg)
-                result = session.reply()
+                result = describe_update(session, session.update(arg))
             elif command == "voice" and arg:
                 pcm = decode_voice(arg)
                 if pcm.numel() not in (42336, 44100):
@@ -89,8 +96,9 @@ def run(model, lines, device):
                 del pcm
                 result = session.reply()
             elif command == "listen" and arg and hasattr(session, "listen"):
-                session.listen(decode_voice(arg).to(device))
-                result = session.reply()
+                result = describe_update(session, session.listen(decode_voice(arg).to(device)))
+            elif command == "reply" and arg and isinstance(session, IntentConversation):
+                result = session.reply(arg)
             elif command == "reply" and not arg:
                 result = session.reply()
             elif command == "ask" and len(arg.split()) <= 1:
@@ -120,17 +128,22 @@ def run(model, lines, device):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         "Send one command per line. Use clip PATH, correct WORD, ask [FIELD], "
-        "update TEXT, voice GRID_AUDIO, listen REQUEST_AUDIO (--spoken), reply, "
+        "update TEXT, voice GRID_AUDIO, listen REQUEST_AUDIO (--spoken or --intent), reply [FIELD], "
         "turn [SYSTEM |] USER, clear, reset or quit. Fields are command, colour, "
         "preposition, letter, digit and adverb. Clips require ffmpeg and ffprobe."))
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--spoken", action="store_true", help="load a SpokenAlpha checkpoint")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--intent", action="store_true", help="load an IntentAlpha checkpoint")
+    variants.add_argument("--spoken", action="store_true", help="load a SpokenAlpha checkpoint")
     args = parser.parse_args()
     from loops.alpha import Alpha, SpokenAlpha
 
+    from loops.intent import IntentAlpha
+
+    reader = IntentAlpha if args.intent else SpokenAlpha if args.spoken else Alpha
     try:
-        model = (SpokenAlpha if args.spoken else Alpha).load(args.checkpoint).to(args.device).eval()
+        model = reader.load(args.checkpoint).to(args.device).eval()
         run(model, sys.stdin, args.device)
     except (ValueError, OSError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
