@@ -1,5 +1,13 @@
 # TESSERA module map
 
+## Multimodal baseline
+
+Use [Joint](joint.md) for new multimodal comparisons. The
+[implementation](../loops/joint.py) shares a single Situation core with
+one or two Exchange rounds. The caller selects the task. The separate
+[Reference API](../tessera/README.md) remains available for applications
+that load task-specific checkpoints.
+
 ## Reference architecture
 
 The [operator workspace](../baseline/README.md#operator-workspace) fits numeric

@@ -3,6 +3,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/modules.md#reference-architecture">Architecture</a> ·
+  <a href="docs/joint.md">Joint baseline</a> ·
   <a href="tessera/">Reference model</a> ·
   <a href="#experiments">Experiments</a> ·
   <a href="baseline/benchmarks.md">Benchmark results</a> ·
@@ -13,6 +14,11 @@
 TESSERA studies this question with small recurrent models. The diagram above shows
 one round of the adaptive segmentation model. The operator and spoken motion
 models have separate training protocols and checkpoints.
+
+[TESSERA Joint](docs/joint.md) is the pre-production baseline for multimodal
+comparisons. It shares one adaptive core across tasks. See the
+[paired benchmarks](baseline/benchmarks.md#tessera-joint) for transfer results
+and limitations. Weights are excluded from Git.
 
 For online state tracking, [Stream](baseline/README.md#streaming-model)
 bundles the encoders, Situation, Exchange, selective memory and parallel

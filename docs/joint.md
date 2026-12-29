@@ -1,5 +1,11 @@
 # TESSERA Joint
 
+The pre-production baseline uses the adaptive checkpoint with 7,367,019
+parameters and seed 17. Its SHA-256 digest is
+`448cf594926f502b41c23cceb6ae0163a771ae4af614d71f3111b8523c657065`.
+The [benchmark tables](../baseline/benchmarks.md#tessera-joint) distinguish
+this checkpoint from the three-seed averages.
+
 One PyTorch checkpoint shares a Situation and Exchange core across
 five task families and four numerical operations. The task is selected by
 the caller. Each input sequence starts with empty state. The adaptive
