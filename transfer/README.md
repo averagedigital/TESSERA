@@ -139,3 +139,27 @@ The shifted test moves the crossing from frame five to frame four or six.
 Localization uses a four-pixel Euclidean tolerance on the crop origin.
 The round comparison reads the first update with the same vote and text
 head used at the second update. It counts corrected and regressed answers.
+
+## Discrete motion transfer
+
+```sh
+python -m transfer.kinetics runs/kinetics 17
+python -m transfer.kinetics runs/kinetics 17 --study stability
+```
+
+Repeat for seeds 29 and 41. The first command saves source checkpoints.
+The second compares trainable and frozen input projections during rehearsal.
+Use a separate output directory for each protocol revision.
+
+Two labeled particles move on a 19-cell ring. Four observations precede
+a two-tick forecast. Contact on the first forecast tick exchanges velocities.
+Scores require both final cells to match. Report contact separately.
+The train/test split groups swapped identities. The video input is a pair
+of one-dimensional intensity profiles per frame. Text uses single number
+words, sound uses pure tones. Static calibration covers every cell and
+both drift flags without future targets. Object identity and time order
+are supplied. The low-shot experiment fine-tunes the entire predictor.
+
+The optional `--study controls` compares contact resampling and a separate
+24-demonstration regression task. Place the shared and Transformer graph
+checkpoints named `{seed}-{kind}.pt` in the output's `frozen/` directory.
