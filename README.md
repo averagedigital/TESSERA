@@ -15,8 +15,9 @@ TESSERA studies this question with small recurrent models. The diagram above sho
 one round of the adaptive segmentation model. The operator and spoken motion
 models have separate training protocols and checkpoints.
 
-[TESSERA Joint](docs/joint.md) is the pre-production baseline for multimodal
-comparisons. It shares one adaptive core across tasks. See the
+[TESSERA Joint Continuous](docs/joint.md) is the pre-production baseline for
+multimodal comparisons. One adaptive core handles five tasks and arithmetic
+on image and tactile inputs. See the
 [paired benchmarks](baseline/benchmarks.md#tessera-joint) for transfer results
 and limitations. Weights are excluded from Git.
 

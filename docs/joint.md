@@ -1,8 +1,8 @@
 # TESSERA Joint
 
-The pre-production baseline uses the adaptive checkpoint with 7,367,019
+The pre-production baseline uses the continuous checkpoint with 7,691,499
 parameters and seed 17. Its SHA-256 digest is
-`448cf594926f502b41c23cceb6ae0163a771ae4af614d71f3111b8523c657065`.
+`f3479748f786241cf6c3d7aef8d67bcf1f9c67354e19a67c47cc9a36b229023b`.
 The [benchmark tables](../baseline/benchmarks.md#tessera-joint) distinguish
 this checkpoint from the three-seed averages.
 
@@ -13,8 +13,8 @@ checkpoint uses a learned stopping rule after the first round and can run a
 second round. The fixed checkpoint always runs two rounds. Neither selects tasks automatically
 or generates free-form text.
 
-Install PyTorch from `requirements.txt` and supply a local
-`tessera-joint-adaptive-1` or `tessera-joint-1` checkpoint. Weights are excluded from Git.
+Install PyTorch from `requirements.txt` and supply the local
+`tessera-joint-continuous-1` checkpoint as `joint.pt`. Weights are excluded from Git.
 
 ```python
 import torch
@@ -57,7 +57,40 @@ All inputs must use the model device. Floating inputs use float32 by default.
   the magnitudes of the first 96 real FFT bins across blocks. Apply
   `log1p(100 * magnitude)`. The three ordered output vocabularies are
   `BIN LAY PLACE SET`, `BLUE GREEN RED WHITE` and `AGAIN NOW PLEASE SOON`.
-- `calculate(a, b)` takes two batches of ten probabilities in digit order,
-  supplied by an external digit recognizer. Columns predict sum, directed
-  difference, maximum and absolute difference. Use `.round()` for evaluation.
-  The outputs are learned estimates and may be incorrect or out of range.
+
+## Continuous arithmetic
+
+`calculate_images(a, b)` accepts matching batches of normalized digit maps
+shaped `[batch, 1, 24, 24]` in [0, 1]. Each operand is encoded separately.
+The output columns estimate sum, directed difference, maximum and absolute
+difference. Use `.round()` for digit evaluation. Estimates can be incorrect
+or outside the expected range.
+
+```python
+from loops.joint import normalize_digits
+
+def calculate_pair(model, left, right):
+    with torch.inference_mode():
+        return model.calculate_images(normalize_digits(left), normalize_digits(right))
+```
+
+Pass square float32 images shaped `[batch, 1, size, size]` with bright
+strokes on a dark background to `normalize_digits`. The function uses
+per-image intensity quantiles and spatial moments. Skip it for already
+normalized inputs.
+
+The default sensor pair is `("image", "image")`. For a visual operand
+and a tactile operand, use `model.calculate_images(a, b, sensors=("image", "touch"))`.
+Either order and two touch operands are supported. The touch encoder
+expects a spatial contact map, not a raw GelSight frame. For the benchmark
+maps, rotate the 24 × 24 grid of contact magnitudes by 90 degrees with
+`grid.rot90(1, (-2, -1))` before applying `normalize_digits`.
+
+## Earlier checkpoints
+
+`Joint.load` also accepts `tessera-joint-adaptive-1` and `tessera-joint-1`.
+Their `calculate(a, b)` inputs are batches of ten digit probabilities from
+an external recognizer. Keep the earlier checkpoint for that interface.
+Its adaptive seed 17 SHA-256 digest is
+`448cf594926f502b41c23cceb6ae0163a771ae4af614d71f3111b8523c657065`.
+The two arithmetic interfaces reject incompatible checkpoints.
