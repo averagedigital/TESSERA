@@ -303,6 +303,69 @@ Timings are illustrative shared-GPU measurements for seed 17 at batch one,
 excluding the encoder. State counts exclude weights and temporary tensors.
 The Transformer caches keys and values for all eight field streams.
 
+## Shared pretraining across four streams
+
+Each architecture trains one model per seed on GRID audiovisual windows,
+multi-session dialogue turns, simulated [PushT](https://huggingface.co/datasets/lerobot/pusht)
+and real [ALOHA Candy](https://huggingface.co/datasets/lerobot/aloha_static_candy).
+[SO-101 PickPlace](https://huggingface.co/datasets/lerobot/svla_so101_pickplace)
+is held out of pretraining. This development experiment uses the Joint
+Situation core with two Exchange rounds. It does not update Joint Continuous.
+
+Each of 2,400 AdamW updates uses 32 sequences per source, six steps and
+two slots of 256 input features. A shared encoder maps them to width 128
+with learned source and slot embeddings. The training targets are masked
+inputs, observations one, two and four steps ahead, and next-step robot
+state changes when commands are visible. The causal Transformer uses three
+layers with four heads. Total parameters are 649,601 for Situation and
+649,290 for Transformer. Both see the same inputs and masks.
+
+All probes freeze the model and fit a linear ridge readout on training
+examples. Reset restores the initial core while preserving the trained
+encoder and source embeddings. Random starts all weights from scratch.
+Each intervention refits the readout. Lower RMSE is better.
+
+| Endpoint | Situation | Reset | Random | Transformer | TF reset | TF random |
+|---|---:|---:|---:|---:|---:|---:|
+| PushT current location RMSE | 10.97 | 13.64 | 23.25 | 11.00 | 13.10 | 21.71 |
+| PushT recall after three hidden steps RMSE | 10.86 | 13.35 | 25.32 | 11.37 | 14.14 | 25.63 |
+| ALOHA 300 ms displacement RMSE | 0.0497 | 0.0519 | 0.0568 | 0.0463 | 0.0491 | 0.0532 |
+| ALOHA mismatch accuracy (%) | 66.11 | 56.80 | 55.65 | 65.31 | 61.10 | 55.59 |
+| GRID three-word exact (%) | 16.57 | 16.43 | 13.73 | 17.03 | 15.17 | 14.27 |
+| GRID audio probe applied to video (%) | 1.73 | 1.37 | 1.63 | 1.43 | 1.60 | 1.83 |
+| Dialogue word Hit@1 (%) | 9.87 | 10.03 | 10.14 | 10.16 | 10.18 | 9.98 |
+| SO-101 300 ms displacement RMSE | 4.42 | 4.02 | 4.31 | 4.12 | 3.80 | 4.00 |
+
+The primary recall probe sees video only and recovers the mean position
+of eight [object keypoints](https://huggingface.co/datasets/lerobot/pusht_keypoints)
+at step three from the state at step six. With only the first frame,
+Situation scores 13.46. Across 41 held-out episodes, 10,000 paired
+episode resamples give a 95% interval of [2.02, 3.01] for reset minus
+trained RMSE and [−0.07, 1.16] for Transformer minus Situation.
+The data support a memory gain over reset. The architecture comparison
+is inconclusive. This measures recall of a past position, not extrapolation.
+
+On ALOHA, hiding actions raises RMSE to 0.0571 for Situation and 0.0570
+for Transformer. A linear readout of the latest state and command alone
+scores 0.0486. Commands are observational. For mismatch detection the
+negative pairs use another episode at the same time index. Substituting
+that stream for the final three steps at inference raises displacement
+RMSE to 0.0703 and 0.0759 respectively. Detecting a mismatch does not
+establish reliable recovery. Robot units differ between datasets.
+
+| SO-101 labeled training windows | 1% | 5% | 10% | 100% |
+|---|---:|---:|---:|---:|
+| Situation RMSE | 6.91 | 4.99 | 4.66 | 4.42 |
+| Transformer RMSE | 7.27 | 4.83 | 4.39 | 4.12 |
+
+SO-101 uses the ALOHA input tag and normalization from all 35 unlabeled
+training episodes. The nested label budgets sample overlapping windows.
+Ten episodes are held out. Neither trained core improves over its reset
+at full budget. GRID uses two held-out speakers. Dialogue Hit@1 accepts
+any of 512 candidate words present in the seventh turn, excluding 16
+empty targets out of 2,505. The pooled inputs and frozen probes differ
+from supervised Joint benchmarks.
+
 ## Delayed audiovisual decisions
 
 The [runner](../transfer/delayed.py) trains a separate core and linear
