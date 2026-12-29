@@ -46,8 +46,13 @@ class Situation(nn.Module):
 
     def forward(self, x):
         """Train on [batch, time, slots, features] without looking ahead."""
+        return self.sequence(x)[0]
+
+    def sequence(self, x, stop=None):
+        """Refine a sequence. The optional stop callback sees flattened batch and time."""
         previous = torch.cat((torch.zeros_like(x[:, :1]), x[:, :-1]), 1)
-        return self._refine(self._run(x, previous, None)[0])[0].reshape_as(x)
+        result, depth = self._refine(self._run(x, previous, None)[0], stop)
+        return result.reshape_as(x), depth.view(x.shape[:2])
 
     @torch.no_grad()
     def update(self, event, state=None):

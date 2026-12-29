@@ -778,3 +778,29 @@ The recording split may share training speakers. Test speakers stay separate.
 ```sh
 python -c 'from pathlib import Path; from loops.reliability import compare_calibration; compare_calibration(Path("runs/domains"),Path("runs/calibration"))'
 ```
+
+## Mixed-depth routing
+
+```sh
+python -m loops.routes runs/routes --device cuda
+python -m loops.routes runs/hidden-routes --device cuda --hidden
+```
+
+Use separate directories. CPU is also supported. Each example queries one
+of three shuffled chains. Only final labels supervise the recurrent steps.
+The reference condition supplies pointer identities and an explicit unknown
+marker. The hidden condition permutes the address vocabulary, learns its
+lookup from zero and leaves the unknown root blank. Both supply references.
+Changing both factors limits causal comparisons across conditions.
+
+Validation selects a fixed depth. The adaptive score reads the first nonnegative
+stop logit or the last allowed round. All rounds execute for diagnostics.
+The MAC estimate covers matrix products per node per round, excluding
+shared projections, readouts and pointwise functions. The gated control
+replaces the learned wave basis with GELU at matched matrix cost.
+
+Spatial evaluation propagates seed labels within grids. Temporal evaluation
+reads the last write through links to previous events on the same register.
+For visible addresses, each `.confirm` tensor contains the true value,
+depth, exit prediction, final prediction, final prediction with shuffled
+references and chosen round on additional register histories.
