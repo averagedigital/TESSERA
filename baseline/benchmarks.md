@@ -358,6 +358,45 @@ Joint core the error was 12.89, so this improvement cannot be attributed
 to the new core weights. The five-task means were 51.58% and 49.28%
 for this seed. The pre-production checkpoint remains unchanged.
 
+### Task interference during continued training
+
+These are **validation** scores before weight interpolation. Each of 11
+training configurations used the same starting weights and input schedule
+per seed for 1,200 updates. Joint training used six original and five
+additional objectives. Each isolated run kept one objective. Order measures
+audiovisual order accuracy after four empty steps. Effect measures how often
+the correct audio matches the video-induced state change better than
+shuffled audio from the same speaker two windows later.
+
+| Initial core learning rate | Order alone (%) | Order jointly (%) | Context matching alone, effect (%) | Joint effect (%) | Joint five-task mean (%) |
+|---|---:|---:|---:|---:|---:|
+| 0.000003 | 56.50 | 50.50 | 51.22 | 50.99 | 49.85 |
+| 0.0004 | 80.83 | 68.67 | 55.71 | 53.84 | 49.61 |
+
+At the original rate, the isolated order advantage was 3.4, 9.0 and
+5.6 points. The effect advantage changed sign across seeds. The higher
+rate was exploratory. It improved joint order accuracy but reduced
+GRID validation accuracy from 73.33% to 71.80%.
+
+The two groups of objectives had negative gradient cosine on the shared
+core in 124 of 180 sampled updates at the original rate (mean cosine
+−0.139). The actual AdamW update opposed order learning to first order
+in 42 of 180 samples. These observations are correlated within each run.
+Isolation also changes clipping and optimizer history, so the accuracy
+gap cannot be attributed to gradient direction alone.
+
+| MultiWOZ validation | All eight fields correct (%) | Accuracy on populated fields (%) | False fills on empty fields (%) |
+|---|---:|---:|---:|
+| Before continuation | 62.55 | 83.07 | 3.82 |
+| Dialogue alone, empty weight 0.12 | 58.61 | 87.43 | 6.35 |
+| Joint, empty weight 0.12 | 58.91 | 87.23 | 6.20 |
+| Dialogue alone, empty weight 1 | 65.68 | 81.18 | 2.52 |
+| Joint, empty weight 1 | 64.94 | 81.25 | 2.71 |
+
+At the original core rate, dialogue accuracy fell even in isolation.
+Giving empty and populated targets equal weight improved exact matches
+at the cost of accuracy on populated fields.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
