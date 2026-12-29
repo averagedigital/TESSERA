@@ -42,3 +42,24 @@ Stream, training IDF dictionary and unknown-word weight. The constructor
 freezes the supplied stream in place. Train the two projections using
 `model(features)` on batches of retained turns with eight features from
 [MeetingMemory](../baseline/retrieval.py). Use `model.eval()` after fitting.
+
+## Optional value ranking
+
+For a consolidated stream, load the matching trained ranker separately
+after moving the model to its inference device.
+
+```python
+import torch
+from baseline.value_ranker import ValueRanker
+
+ranker = ValueRanker(model.stream)
+ranker.load_state_dict(torch.load("ranker.pt", weights_only=True, map_location="cpu"))
+session = model.session(ranker=ranker.eval())
+```
+
+The ranker can change which nonempty value wins. It preserves the empty
+class score, the best nonempty score and the recurrent state. Session
+snapshots include the ranked predictions. For a single turn use
+`stream.step(tokens, state, adaptive=True, ranker=ranker)`.
+The model checkpoint excludes the ranker. Its parameter shapes alone
+cannot establish that it was fitted for a particular model.

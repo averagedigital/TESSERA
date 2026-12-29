@@ -29,8 +29,8 @@ class Unified(nn.Module):
         slots = self.project(x).unflatten(-1, (2, -1))
         return self.head(self.stream.dialogue.core(slots).flatten(2)).squeeze(-1)
 
-    def session(self, capacity=128):
-        return Session(self, MeetingMemory(self.idf, self.unknown, capacity))
+    def session(self, capacity=128, *, ranker=None):
+        return Session(self, MeetingMemory(self.idf, self.unknown, capacity), ranker=ranker)
 
     def save(self, path):
         s = self.stream
@@ -94,7 +94,8 @@ class Forecast:
 class Session:
     """One conversation. Snapshots are predicted field IDs at observation time."""
 
-    def __init__(self, model, memory):
+    def __init__(self, model, memory, *, ranker=None):
+        self.ranker = ranker
         self.model = model
         self.memory = memory
         self.state = None
@@ -112,7 +113,7 @@ class Session:
     @torch.no_grad()
     def append(self, speaker, text, *, previous=""):
         stream = self.model.stream
-        out = stream.step(stream.tokens(previous, text), self.state, adaptive=True)
+        out = stream.step(stream.tokens(previous, text), self.state, adaptive=True, ranker=self.ranker)
         self.memory.append(speaker, text)
         self.predictor.observe(text)
         self.last = text

@@ -95,13 +95,18 @@ class Stream(nn.Module):
         return self.observe(self.audio(samples), state, adaptive=adaptive)
 
     @torch.no_grad()
-    def step(self, tokens, state=None, *, adaptive=False):
+    def step(self, tokens, state=None, *, adaptive=False, ranker=None):
+        if ranker is not None and (not adaptive or self.revision is None):
+            raise ValueError("value ranking requires adaptive consolidation")
         event = self.dialogue.encode(tokens[:, None])[:, 0]
         revision = None
         if adaptive and self.revision is not None:
             pair = self.dialogue.word(tokens.flatten(0, 1).long()).reshape(len(tokens), -1)
             revision = self.revision(pair).sigmoid()
-        return self._observe(event, state, adaptive, revision)
+        reading = self._observe(event, state, adaptive, revision)
+        if ranker is not None:
+            return reading._replace(logits=ranker(self, tokens, reading, revision))
+        return reading
 
     @torch.no_grad()
     def observe(self, event, state=None, *, adaptive=False):
