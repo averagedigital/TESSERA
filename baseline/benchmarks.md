@@ -108,6 +108,103 @@ channels gave 15.31%, disabling Exchange gave 8.33% and replacing the
 trained core with a random one gave 7.86%. These controls measure
 dependence on the input representation and trained weights.
 
+## Continuous inputs and sensor transfer
+
+These experiments replace the digit probability input with a learned
+128-dimensional vector. They use separate experimental encoders. The
+[pre-production checkpoint](../docs/joint.md) and its public input contract
+remain unchanged. Each architecture trains its own encoder with the same
+initialization, batches and schedule. Comparisons therefore include how
+each core shapes its encoder.
+
+### Arithmetic from images
+
+A convolutional encoder learns from the four numerical outcomes on USPS
+images for 1,500 AdamW updates. There is no digit classifier or digit
+classification loss. Digit labels generate the training targets and the
+split. Sum and directed difference together identify both operands, so
+this is supervised learning. The 5,292 evaluation pairs use official test
+images and the 36 held-out combinations described above.
+
+| Source training | Joint (%) | Transformer (%) | ABA (%) |
+| --- | ---: | ---: | ---: |
+| Frozen core and readout, new encoder | 80.53 | 72.95 | 74.23 |
+| Frozen, old digit directions excluded throughout | 78.98 | 71.33 | 74.93 |
+| Encoder, core and readout trained from scratch | 87.25 | 81.95 | 80.16 |
+
+The frozen Joint checkpoint previously trained with ten digit probabilities.
+Removing the span of its ten original input vectors **after** fitting the
+encoder reduced accuracy to 44.93%. Removing ten random directions instead
+gave 72.33% averaged over ten draws per seed. The second row excludes
+the original span during both training and evaluation. Recovery shows
+that the specific directions can be avoided. A different internal digit
+code remains possible. Fresh models are arithmetic-only experiments.
+
+### From object silhouettes to real touch
+
+The source sensor receives silhouettes projected from the
+[printed meshes](https://huggingface.co/datasets/TimSchneider42/tactile-mnist-mnist3d).
+A copy of the visual encoder adapts to GelSight inputs for 400 updates
+with the core and readout frozen. The 500 training pairs identify the same
+physical object across sensors. Neither digit labels nor task outputs
+enter adaptation. Evaluation uses the other 100 objects, with 360 pairs
+per order. The mixed mean averages both orders and the four operations.
+These objects also appear in the earlier development experiments.
+
+| Input or adaptation | Frozen Joint | Frozen Transformer | Frozen ABA | Fresh Joint | Fresh Transformer | Fresh ABA |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Two silhouettes | 66.83 | 56.57 | 53.43 | 75.79 | 60.60 | 63.31 |
+| Mixed, no adaptation | 25.45 | 24.55 | 23.78 | 32.47 | 26.71 | 27.93 |
+| Mixed, shuffled object pairing for vector matching | 19.10 | 20.42 | 17.69 | 22.42 | 19.55 | 19.34 |
+| Mixed, match encoder vectors | 33.75 | 29.75 | 28.39 | 41.03 | 28.41 | 32.57 |
+| Mixed, match object state after the core | 33.69 | 28.77 | 24.64 | 41.15 | 27.41 | 25.49 |
+| Mixed, match effects on two random context slots | 28.87 | 28.14 | 26.19 | 34.61 | 27.06 | 26.92 |
+| Two touches, match encoder vectors | 18.73 | 19.40 | 17.96 | 23.03 | 16.13 | 19.05 |
+
+All entries are percentages. Fresh and frozen refer to source training.
+The object-state comparison uses two zero context slots. For frozen Joint,
+vector matching answered all four operations correctly on 12.64% of mixed
+pairs. The fresh Joint result was 26.67%. Both models benefit from object
+pairing. The frozen Transformer scores higher on two touches with vector
+matching.
+
+The old input directions can also be excluded from **both** encoders.
+The following mixed scores use the same frozen cores and training pairs.
+The restriction applies during fitting and evaluation.
+
+| Adaptation with excluded directions | Joint (%) | Transformer (%) | ABA (%) |
+| --- | ---: | ---: | ---: |
+| No adaptation | 26.55 | 25.01 | 24.81 |
+| Vector matching | 34.58 | 28.06 | 28.19 |
+| Object-state matching | 35.59 | 27.03 | 26.74 |
+| Object-state matching with shuffled pairs | 16.63 | 18.43 | 16.81 |
+| Context effects | 29.72 | 26.22 | 26.31 |
+
+### Width of physical designs
+
+A separate experiment replaces digit values with the horizontal extent of
+each mesh. Fixed-scale projections preserve size. Of 500 training objects,
+400 provide arithmetic targets and 100 provide only paired observations
+for vector matching. All 100 test widths are distinct from training widths.
+The table reports mean absolute error in millimetres over four operations
+and 9,900 ordered pairs of distinct test objects. Lower is better.
+
+| Source training | Inputs | Joint | Transformer | ABA |
+| --- | --- | ---: | ---: | ---: |
+| Frozen | Two projections | 2.16 | 2.16 | 2.19 |
+| Frozen | Mixed, shuffled pairs | 10.54 | 10.52 | 10.91 |
+| Frozen | Mixed, matched pairs | 6.81 | 6.89 | 6.76 |
+| Frozen | Two touches | 9.79 | 9.89 | 9.68 |
+| Fresh | Two projections | 1.99 | 2.05 | 2.00 |
+| Fresh | Mixed, matched pairs | 6.64 | 7.05 | 6.97 |
+| Fresh | Two touches | 9.60 | 10.19 | 10.03 |
+
+The training-median predictor scores 12.47 mm. Reference widths come
+from the designs, without independent measurements of printed objects.
+Paired adaptation improves transfer, but no consistent Joint advantage
+over both controls holds across seeds. The pair counts reuse objects
+and do not represent independent observations.
+
 ## Dialogue state at 10 million parameters
 
 [Situation](../loops/situation.py) with the [dialogue adapter](dialogue.py)
