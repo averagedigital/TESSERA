@@ -14,6 +14,8 @@ def sensor(width, d):
 class Multimodal(Unified):
     """GRID video/audio windows, GQA pooled image features and text, plus Unified."""
 
+    format_id = "tessera-mm-1"
+
     def __init__(self, stream, idf, unknown, stats, vocabulary):
         super().__init__(stream, idf, unknown)
         self.stream.requires_grad_(True)
@@ -80,7 +82,7 @@ class Multimodal(Unified):
 
     def save(self, path):
         s = self.stream
-        torch.save(dict(format="tessera-mm-1", rules=self.rules, idf=self.idf,
+        torch.save(dict(format=self.format_id, rules=self.rules, idf=self.idf,
                         unknown=self.unknown, vocabulary=self.vocabulary, vocab=s.vocab,
                         fields=s.fields, values=s.values, d=s.dialogue.slot.size(-1),
                         cutoff=s.cutoff, state=self.state_dict()), path)
@@ -88,7 +90,7 @@ class Multimodal(Unified):
     @classmethod
     def load(cls, path):
         data = torch.load(path, weights_only=True, map_location="cpu", mmap=True)
-        if data.pop("format") != "tessera-mm-1":
+        if data.pop("format") != cls.format_id:
             raise ValueError("unknown multimodal checkpoint")
         state = data.pop("state")
         stats = [(state[f"mean{i}"], state[f"scale{i}"]) for i in range(3)]

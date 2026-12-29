@@ -49,3 +49,112 @@ empty preceding utterance initially. Case-fold, take the first 48 matches
 of Python `r"\w+"`, map through `model.stream.vocab`, use 1 for unknown
 words and pad with 0. Dialogue tracking has a separate punctuation policy.
 This head predicts a set of words, without ordering them.
+
+## Six-word GRID clips
+
+[GridSpeech](../loops/grid_speech.py) is a separate experimental Situation
+reader with its own weights. Load a matching state dictionary with
+`model = GridSpeech().eval()` and
+`model.load_state_dict(torch.load(path, weights_only=True, map_location="cpu"))`.
+Use float32 model weights.
+
+Supply twelve synchronized chunks. Each contains six grayscale frames
+at 25 fps (resize to 64 by 48, crop rows 12–43 and columns 16–47)
+and 3,528 mono samples at 14.7 kHz. Starting with stereo signed 16-bit
+PCM at 44.1 kHz, average the channels in float32, average consecutive
+triples, then round to signed 16-bit.
+
+- For one clip batch call `model(video, audio)` with uint8
+  `[batch, 12, 6, 32, 32]` and int16 `[batch, 12, 3528]`.
+- For incremental inference start with `state = None` and call
+  `logits, state = model.step(video[:, i], audio[:, i], state)` in order.
+  Keep batch order fixed and reset after chunk twelve. Intermediate
+  predictions are provisional. Both inputs are required.
+
+The result has shape `[batch, 6, 25]`. Take argmax on the last axis.
+Fields in order are command, colour, preposition (AT, BY, IN, WITH),
+letter (A–Z excluding W), digit (EIGHT, FIVE, FOUR, NINE, ONE, SEVEN,
+SIX, THREE, TWO, ZERO) and adverb. Command, colour and adverb use the
+class order listed above. Scores beyond each vocabulary are masked.
+
+### Aligned video-only clips
+
+Use `model = GridSpeech(aligned=True).eval()` with a matching video-only
+state dictionary and call `model.video_only(video)` on complete clips.
+The crop format and six output fields are unchanged. This encoder was
+trained to match hidden states from paired speech and uses the audio
+slot in the frozen core. It requires no waveform at inference.
+The aligned reader and the synchronized reader have different weights.
+Keep strict checkpoint loading enabled. Incremental inference is available
+only for the synchronized reader.
+
+### Adaptive depth on complete synchronized clips
+
+Call `logits, rounds = model.adaptive(video, audio, cutoff=threshold)`
+with a threshold in [0, 1] calibrated on separate validation clips for
+the loaded weights. Each clip stops after one Exchange round when every
+word's highest softmax probability meets the threshold. Only remaining
+clips enter round two. This decision needs the entire clip. Streaming
+`step` keeps two rounds. Fewer rounds do not guarantee lower latency.
+
+## TESSERA-1 Alpha
+
+[Alpha](../loops/alpha.py) extends the multimodal reader with a six-word
+GRID command and single-word corrections. It uses one Situation core and
+one checkpoint. Dialogue and command state are separate. A dialogue turn
+does not edit a command. This is a fixed English vocabulary and field
+query interface. It cannot describe arbitrary videos or generate free text.
+
+With a trusted Alpha checkpoint, FFmpeg and ffprobe on PATH, run
+`python -m loops.alpha_cli` with the checkpoint path as the first argument.
+Use `--device cuda` for GPU inference. Supply a local synchronized GRID
+clip in the format described above. For example, with a clip named
+`sample.mpg` in the current directory, enter these lines in order.
+
+```text
+clip sample.mpg
+ask colour
+correct green
+clear
+ask colour
+ask
+turn I need a hotel in the north
+reset
+quit
+```
+
+A clip replaces all six command fields. A correction supplies one word
+from the GRID vocabulary. The model predicts which field to overwrite.
+Use `ask` for all six words or specify command, colour, preposition,
+letter, digit or adverb. Use `turn SYSTEM | USER` to include the preceding
+system utterance. This returns predicted nonempty dialogue fields.
+`clear` discards dialogue episodes, raw text and pending lexical predictions.
+The dialogue state and command vectors survive. `reset` starts a new session.
+No session data is written to the checkpoint.
+
+In Python use `model = Alpha.load(path)` and `session = model.start()`.
+Call `session.clip(video, audio)` with a batch of one, then
+`session.correct("green")`, `session.clear_buffer()` and `session.ask("colour")`.
+Clip inputs are discarded after encoding. Each command retains six vectors
+of 256 floats. The underlying reader also supports `answer`, `next_words`
+and `speech` with the input contracts above. The three-word speech interface
+uses different input features from the six-word clip interface.
+
+### Direct speech updates
+
+Run `python -m loops.alpha_cli --spoken CHECKPOINT` with SpokenAlpha weights.
+After `clip PATH`, use `update make it green`, `listen request.flac`, then
+`clear`, `reply` or `ask`. Both updates replace only the observed colour.
+The text interface accepts a single colour or a short instruction such as
+`change the colour to blue`. The English reply uses a fixed sentence frame.
+
+Use `listen` only for a spoken request for blue, green, red or white.
+Every accepted recording overwrites the colour, even if the request is
+unrelated or misunderstood. There is no transcription or intent check.
+FFmpeg converts the first audio track to mono signed 16-bit PCM at 14700 Hz.
+In Python pass that one-dimensional tensor (0.24–10 seconds) to
+`SpokenAlpha.load(path).start()`'s `listen` method after observing a clip.
+
+For a standard GRID command use `voice PATH` (2.88 or 3 seconds, first
+2.88 seconds used). This path also works with original Alpha weights
+without `--spoken`. Both paths write a latent vector before decoding words.
