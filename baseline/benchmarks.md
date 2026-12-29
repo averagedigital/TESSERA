@@ -3,7 +3,7 @@
 Compare models within each table. Scores are test percentages averaged over
 seeds 17, 29 and 41 unless specified. MultiWOZ has been used in prior
 model development. The tables describe separate models and protocols.
-Training data, checkpoints and benchmark runners are not bundled here.
+Training data and checkpoints are not bundled here.
 
 ## TESSERA Joint
 
@@ -302,6 +302,66 @@ for joint accuracy and −10.18 to −1.28 points for replacement accuracy.
 Timings are illustrative shared-GPU measurements for seed 17 at batch one,
 excluding the encoder. State counts exclude weights and temporary tensors.
 The Transformer caches keys and values for all eight field streams.
+
+## Delayed audiovisual decisions
+
+The [runner](../transfer/delayed.py) trains a separate core and linear
+readout per task. It uses randomly initialized, frozen Joint sensors.
+Only the final two slots reach the readout. The order control asks whether
+video and audio windows from different recordings have the same temporal
+orientation (windows 0 and 4). The forecast asks whether two rankings
+agree. Rank two video clips by their final-window mean absolute frame
+change and two other audio clips by the analogous spectral change.
+Only video window 0 and audio window 1 are shown for this forecast.
+All four clips come from one speaker. Each channel's two inputs appear
+in both orders, giving four combinations per group. Tied rankings are
+excluded. This is a constructed comparison across clips, not synchronized
+speech recognition or prediction of raw frames.
+
+The stream contains two video inputs, two empty steps, two audio inputs
+and four empty steps. Delay 8 doubles the final wait at test time.
+Both models use width 128, two slots and 1,500 AdamW steps on up to
+32 groups per step. Situation uses two Exchange rounds. The causal
+Transformer uses three layers. The two architectures share frozen
+features and batches within each seed.
+
+| Task | Core | Delay 4 | Delay 8 | Video only | Audio only |
+|---|---|---:|---:|---:|---:|
+| Order | Situation | 74.93 | 73.47 | 50.00 | 50.00 |
+| Order | Transformer | 75.70 | 74.03 | 50.00 | 50.00 |
+| Forecast | Situation | 52.83 | 50.93 | 50.00 | 50.00 |
+| Forecast | Transformer | 50.17 | 49.93 | 50.00 | 50.00 |
+
+To test what remains decodable after resetting weights, each column
+below fits a fresh linear ridge readout on training groups at delay 4.
+Reset restores the original random weights. Bypass sets the Exchange
+residual scale to zero, leaving independent slot histories.
+
+| Task | Core | Trained | Reset entire core | Reset Exchange | Bypass Exchange |
+|---|---|---:|---:|---:|---:|
+| Order | Situation | 74.93 | 49.73 | 74.77 | 49.67 |
+| Order | Transformer | 75.60 | 50.37 | — | — |
+| Forecast | Situation | 50.70 | 49.63 | 50.97 | 49.43 |
+| Forecast | Transformer | 50.17 | 50.23 | — | — |
+
+Order depends on trained memory and cross-slot mixing. Random Exchange
+retains nearly all order accuracy after readout refitting. Forecast
+accuracy with the original Situation readout was 54.0, 51.3 and 53.2%.
+A simple comparison of the two observed change rankings scored 52.53%
+on average (half credit for ties). The refitted forecast falls short of
+the required two-point gain over both resets. The test reuses the same
+two held-out speakers across seeds with 250 groups per seed. The four
+permutations in each group are dependent.
+
+Run `python -m transfer.delayed avgrid.pt --device cuda` with a prepared
+PyTorch tuple of video, audio, unused labels, fold IDs and speaker names.
+The GRID cache uses 3,997/1,000/1,000 recordings from 8/2/2 disjoint
+speakers (folds 0/1/2), with transcript overlap removed across folds.
+Video is float32 [N,6,12,256], 16×16 grayscale crops relative to each
+window's first frame. Audio is float32 [N,6,12,96], with three 588-sample
+Hann spectra per frame at 44.1 kHz, averaged over magnitudes in the
+first 96 bins and transformed by log1p(100 × magnitude). The last window
+is excluded from normalization and encoding. The cache is not distributed.
 
 ## Temporal cores and field communication
 
