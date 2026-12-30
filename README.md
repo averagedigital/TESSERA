@@ -15,9 +15,10 @@ TESSERA studies this question with small recurrent models. The diagram above sho
 one round of the adaptive segmentation model. The operator and spoken motion
 models have separate training protocols and checkpoints.
 
-[TESSERA Joint Recurrent](docs/joint.md) is the pre-production baseline for
-multimodal comparisons. One adaptive core handles five tasks and arithmetic
-on image and tactile inputs. It integrates Exchange updates across time. See the
+[TESSERA Joint Recurrent v2](docs/joint.md) is the pre-production baseline
+for multimodal comparisons. One adaptive core handles five tasks, arithmetic
+on images and touch maps, and recall from two-slot demonstrations. The
+checkpoint includes a pen trace encoder. See the
 [paired benchmarks](baseline/benchmarks.md#joint-recurrent) for transfer results
 and limitations. Weights are excluded from Git.
 

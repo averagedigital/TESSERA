@@ -1,13 +1,13 @@
 # TESSERA Joint
 
-The pre-production baseline is **Joint Recurrent**, seed 17. The complete
-checkpoint contains 8,716,012 unique parameters. Its SHA-256 digest is
-`428baedfae172083d4e1f7c683a86201809d9346dc30518e85eb4894fcd77102`.
+The pre-production baseline is **Joint Recurrent v2** (E98), seed 17. The complete
+checkpoint contains 8,961,716 unique parameters. Its SHA-256 digest is
+`1a04eba03c3a632a46645db474dcfaf4ef826e0bde3eba0a9218b997a12c540f`.
 The [benchmark tables](../baseline/benchmarks.md#joint-recurrent) distinguish
 this checkpoint from the three-seed averages.
 
 One PyTorch checkpoint shares a Situation and Exchange core across
-five task families and four numerical operations. The task is selected by
+five task families, four numerical operations and controlled recall. The task is selected by
 the caller. Each input sequence starts with empty state. The adaptive
 checkpoint uses a learned stopping rule after the first round and can run a
 second round. The same projection of the current event enters Exchange
@@ -16,13 +16,13 @@ A second GRU integrates the history of these interactions. The model
 does not select tasks automatically or generate free-form text.
 
 Install PyTorch from `requirements.txt` and supply the local
-`tessera-joint-recurrent-1` file as `recurrent-17.pt`. Weights are excluded from Git.
+`tessera-joint-recurrent-2` file as `recurrent-v2-17.pt`. Weights are excluded from Git.
 
 ```python
 import torch
 from loops.joint import Joint
 
-model = Joint.load("recurrent-17.pt")
+model = Joint.load("recurrent-v2-17.pt")
 with torch.inference_mode():
     pair = model.tokens("", "I need a cheap hotel in the west.")
     indices = model.dialogue(pair)[0, 0].argmax(-1)
@@ -88,10 +88,44 @@ expects a spatial contact map, not a raw GelSight frame. For the benchmark
 maps, rotate the 24 × 24 grid of contact magnitudes by 90 degrees with
 `grid.rot90(1, (-2, -1))` before applying `normalize_digits`.
 
+## Pen and observation inputs
+
+Version 2 includes a pen encoder. Pass float32 coordinates shaped
+`[batch, 32, 2]` in [−1, 1] to `model.observations.pen_image(points)`.
+Use a common scale for both axes, with y increasing downwards. Sample
+32 equally spaced indices along the trace and avoid interpolation
+across stroke boundaries. The encoder pools over points and returns
+normalized maps ready for `calculate_images`.
+
+For recall, `model.observations.encode(maps, sensor)` accepts normalized
+24 × 24 maps in the same batch format as arithmetic. Use `"touch"` for
+a contact map or `"image"` for a projected silhouette. These encoders
+produce eight-dimensional vectors for demonstrations.
+
+`model.recall(events)` accepts finite float32 inputs of shape
+`[batch, time, 2, 8]` and predicts one eight-dimensional successor per
+sequence. Both slots of the final shared state feed the decoder.
+The example shows two demonstrated links and a query after four blank
+steps. Use unit-length cues and successors. Zero denotes an empty slot.
+
+```python
+@torch.inference_mode()
+def recall_pair(model, cue_a, value_a, cue_b, value_b, query):
+    events = cue_a.new_zeros(len(cue_a), 9, 2, 8)
+    events[:, 0, 0], events[:, 1, 1] = cue_a, value_a
+    events[:, 2, 0], events[:, 3, 1] = cue_b, value_b
+    events[:, -1, 0] = query
+    return model.recall(events)
+```
+
+This interface was tested on controlled repeats. Querying a tactile
+demonstration with a silhouette remains unreliable. Performance on
+these episodes does not establish natural sequence forecasting.
+
 ## Extended readers
 
 ```python
-joint, world, sensors, order, stats = Joint.load_extended("recurrent-17.pt")
+joint, world, sensors, order, stats = Joint.load_extended("recurrent-v2-17.pt")
 assert joint.core is world.core is sensors.core
 ```
 
@@ -111,6 +145,11 @@ interface alone. Both loaders start on CPU. Keep the original file because
 - `order` maps two flattened 128-dimensional slot states to one logit.
 
 ## Earlier checkpoints
+
+Joint Recurrent v1 (`tessera-joint-recurrent-1`, 8,716,012 parameters)
+loads through either loader. It lacks the observation reader.
+Its seed 17 digest is
+`428baedfae172083d4e1f7c683a86201809d9346dc30518e85eb4894fcd77102`.
 
 Joint Continuous (`tessera-joint-continuous-1`, 7,691,499 parameters)
 uses the same image arithmetic interface. Its seed 17 SHA-256 digest is

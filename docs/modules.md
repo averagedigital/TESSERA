@@ -2,11 +2,11 @@
 
 ## Multimodal baseline
 
-Use [Joint Recurrent](joint.md) for new multimodal comparisons. The
+Use [Joint Recurrent v2](joint.md) for new multimodal comparisons. The
 [implementation](../loops/joint.py) shares a single Situation core with
 one or two Exchange rounds. A [recurrent update](../loops/recurrent.py)
-combines local memory and the Exchange correction across time. The caller
-selects the task. The separate
+combines local memory and the Exchange correction across time. The same core
+serves the two-slot observation reader. The caller selects the task. The separate
 [Reference API](../tessera/README.md) remains available for applications
 that load task-specific checkpoints.
 

@@ -9,7 +9,59 @@ Training data and checkpoints are not bundled here.
 
 ### Joint Recurrent
 
-[Joint Recurrent](../docs/joint.md) is the pre-production baseline.
+[Joint Recurrent v2](../docs/joint.md) is the pre-production baseline.
+The distributed seed-17 checkpoint has one shared recurrent core. It
+keeps the original speech, dialogue, meeting, question answering and
+world readers. It incorporates the adapted visual arithmetic encoder,
+pen projection, observation encoders and a two-slot recall decoder.
+
+| Accuracy (%) | v1 seed 17 | v2 seed 17 | v1 mean | v2 mean | Transformer mean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Five-task mean | 52.64 | 52.64 | 52.71 | 52.71 | 49.06 |
+| USPS, all four correct | 60.62 | 62.51 | 65.30 | 66.92 | 48.53 |
+| MNIST, all four correct | 39.11 | 52.78 | 42.23 | 56.40 | 31.77 |
+| Mixed image and touch, all four correct | 16.53 | 19.31 | 18.94 | 21.53 | 6.57 |
+| Mixed image and touch, per operation | 35.80 | 36.74 | 38.09 | 39.47 | 28.59 |
+
+Means cover seeds 17, 29 and 41 on the existing tasks. The Transformer
+uses its adapted visual encoder for arithmetic and the original
+control for the five tasks. Training budgets
+differ. The five individual task scores and the existing delayed order
+scores were unchanged at each seed. Individual operations can regress.
+For touch followed by image, addition fell from 29.72% to 29.17% for
+seed 17. See [transfer conditions](#transfer-with-a-frozen-core).
+
+#### Two-slot recall in v2
+
+The deployed core stays frozen. A new input projection and decoder
+were fitted to it using synthetic demonstrations and paired training
+objects. The decoder sees both slots. Each test asks which of two
+demonstrated successors is closer to the prediction. These results
+use one initialization and previously evaluated data.
+
+| Recall accuracy (%) | v2 | Transformer |
+| --- | ---: | ---: |
+| Synthetic, one blank step | 98.73 | 99.63 |
+| Synthetic, four blank steps | 98.32 | 90.23 |
+| Synthetic, eight blank steps | 77.66 | 49.93 |
+| Same tactile map, four steps | 94.75 | 88.17 |
+| Fresh contacts, four steps | 67.17 | 58.58 |
+| Silhouette query, four steps | 49.50 | 53.50 |
+
+Both systems use the same observation encoders, initial input projection,
+decoder fitting schedule and validation rule. The input initialization
+was learned with Joint, which can favor Joint. Synthetic evaluation uses
+16 held sensor banks. Physical evaluation uses 50 pairs of objects of
+the same digit. See [measurement controls](#recall-across-measurements-of-the-same-object).
+Fresh contacts remain below the 75% target.
+
+The separately trained recall model reached 96.48% at eight synthetic
+steps. Replacing the shared core with its weights reduced the original
+eight-step order score from 96.75% to 50.08% and MultiWOZ from 65.10%
+to 61.15% at seed 17. The v2 checkpoint retains the original core.
+
+#### Joint Recurrent v1
+
 Pinned is seed 17. Recurrent, Continuous and Transformer are three-seed
 means. The Transformer here is the three-stage sequence control. Recurrent
 received additional training, so this is a system comparison with unequal
