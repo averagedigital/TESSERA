@@ -891,6 +891,30 @@ scores 0.0014, compared with 0.0020 after rotating its predictions
 among windows of each clip. A small effect loss alone is insufficient
 evidence of correct downstream decisions.
 
+### Paired event substitution on frozen Joint
+
+The same video adaptation protocol now compares two recorded windows
+from a clip in the same slot and context. Each window is paired with
+the next selected window, wrapping at the end. Each round's projection
+is refitted on training differences. Speech uses synchronized audio.
+The cycle task retains its known mapping to synthetic phase centroids.
+The embedding and empty-slot rows are the controls above.
+
+| Loss | Speech exact (%) | Per word (%) | Shuffled exact (%) | GRID cycle (%) | Without carry (%) | CREMA-D (%) | RAVDESS (%) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Embedding | 4.63 | 35.09 | 1.67 | 55.46 | 50.13 | 50.76 | 49.59 |
+| Empty-slot effect | 3.77 | 32.52 | 1.50 | 50.00 | 50.02 | 49.49 | 49.96 |
+| Embedding + empty-slot effect | 3.93 | 34.32 | 1.57 | 54.17 | 49.98 | 49.96 | 50.25 |
+| Paired effect | 3.03 | 30.08 | 1.73 | 51.93 | 49.90 | 50.17 | 50.30 |
+| Embedding + paired effect | 4.40 | 33.63 | 2.20 | 58.61 | 50.11 | 50.13 | 50.01 |
+| Embedding + rotated pairs | — | — | — | 55.01 | 49.94 | 50.29 | 49.96 |
+
+Rotating student windows by one position during training changes
+only the paired term. With matched pairs the combined loss improved
+GRID cycle accuracy over embeddings by 1.02, 5.82, 2.63 percentage
+points in seed order. Accuracy stayed near chance on both external
+corpora. Speech exact match did not improve.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
