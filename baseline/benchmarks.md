@@ -1354,6 +1354,59 @@ reductions are zero. These results concern linear readout under
 fixed probe regularization. They do not measure information loss
 directly or predict end-to-end effects of retraining.
 
+### Nonlinear probes and a separate current input
+
+The same frozen sequence model and probe splits are used here.
+Two 256 → 256 → 128 probes differ only in the hidden activation.
+They share initialization, batch order and 180 AdamW updates of
+256 windows at 0.002. Training uses mean squared error after
+position centering and RMS scaling. Values below are current-window
+advantages over shuffled predictions in percentage points.
+
+| Probe | GRID before GRU | GRID after | LRS3 before GRU | LRS3 after |
+|---|---:|---:|---:|---:|
+| Ridge | 13.69 | 10.99 | 8.18 | 4.42 |
+| Linear, two layers | 13.09 | 10.58 | 7.09 | 3.62 |
+| GELU | 14.28 | 11.72 | 5.17 | 3.11 |
+
+A separate experiment adds a shared zero-initialized 128 × 128
+projection to the GRU output before Exchange. Only the projection
+learns. Its input is either the current sensor vector or the GRU
+output. The local recurrent state stays unchanged. On blank inputs
+only the memory projection can contribute directly. Both variants
+use 600 AdamW updates at 0.0003 with 128 GRID clips per step,
+alternating sensor directions, projected gradients and frozen
+teacher replay. No LRS3 clips enter projection training.
+
+These are original task scores (%) without fitted probes. GRID ranks
+against another clip of the same speaker. The sequence objective
+uses two rounds. Adaptive inference is also evaluated. LRS3 columns
+give within-clip advantages over shuffled predictions in points.
+Results average both directions and three seeds.
+
+| Projection | Depth | GRID forecast | Current | Recall | LRS3 forecast | Current | Recall |
+|---|---|---:|---:|---:|---:|---:|---:|
+| None | Two | 52.33 | 53.90 | 59.08 | -0.63 | 0.66 | 0.20 |
+| Memory | Two | 52.13 | 54.48 | 58.99 | -0.71 | 0.56 | 0.02 |
+| Current | Two | 52.02 | 55.44 | 59.13 | -1.10 | 0.75 | 0.13 |
+| None | Adaptive | 52.57 | 53.64 | 58.88 | -0.79 | 0.47 | 0.54 |
+| Memory | Adaptive | 52.30 | 54.21 | 58.77 | -0.95 | 0.48 | 0.30 |
+| Current | Adaptive | 52.15 | 55.14 | 58.82 | -1.02 | 0.58 | 0.41 |
+
+| Projection | Five-task mean | USPS all four | Synthetic 4 | GRID order 8 |
+|---|---:|---:|---:|---:|
+| None | 52.22 | 65.29 | 95.28 | 69.97 |
+| Memory | 52.22 | 65.49 | 95.47 | 70.00 |
+| Current | 52.22 | 49.94 | 95.44 | 70.13 |
+
+The current input improved adaptive GRID matching in every seed,
+by 1.50 points over the original model and 0.93 over the memory
+control on average. Neither gain cleared 2 points. Mixed arithmetic
+fell from 38.30% to 35.91%. USPS all-four accuracy fell on every
+seed, most sharply on seed 41 (66.69% to 25.17%). Zeroing the
+trained projection restored the original arithmetic results in
+all three runs. No LRS3 task gained two points over shuffle.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
