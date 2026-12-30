@@ -341,6 +341,58 @@ original and 62.01% with the random core. This advantage concerns
 delayed recall of explicit examples. Natural cross-modal prediction
 remains unconfirmed.
 
+### Recall across measurements of the same object
+
+Each of 100 held printed digits has 256 GelSight contacts. Two disjoint
+random halves of 128 contacts were converted separately to intensity
+maps using spatial offsets calibrated on training data. The visual
+input is a projected mesh silhouette. Each history assigns two different
+objects independent random eight-dimensional successors. Both queries
+are tested after four silent steps. The score is the percentage of
+predictions closer to the correct successor than to the alternative.
+Chance is 50%.
+
+The primary split pairs different objects of the **same digit** without
+reuse (50 pairs). With random projections, the previous variable-delay
+model scored 98.92% on a noisy repeat of the same map, 54.58% on fresh
+contacts, and 50.00% after switching to an independently projected
+silhouette. Sharing spatial coordinates and a projection gave 51.17%
+on silhouettes. Linear canonical correlation analysis fitted on 500
+paired training objects gave 49.75%.
+
+A separate model started from Joint Recurrent and updated only the
+writeback GRU and projection inside the core during synthetic training.
+It used a learned input and a two-slot variable-delay decoder. On
+synthetic recall at eight silent steps it scored 90.97% versus 72.68%
+with the original core, matched input and separately fitted decoder.
+
+The following comparison uses two convolutional encoders trained with
+contrastive supervision from the 500 training object identities. The
+encoders then stayed frozen. Adaptation used raw successor prediction
+with random assignments, both query branches and delays of one, two
+or five steps. No digit labels were used for training.
+
+| Adaptation on training objects | Same map (%) | Fresh contacts (%) | Silhouette (%) |
+| --- | ---: | ---: | ---: |
+| None after sensor training | 92.33 | 59.33 | 53.25 |
+| Decoder only | 88.25 | 60.17 | 52.75 |
+| Writeback and decoder | 94.58 | 64.92 | 52.92 |
+
+With fresh contacts, updating writeback added 4.75 points over decoder
+training alone (paired 95% interval +0.75 to +8.59). On silhouettes
+the difference was +0.17 (−4.17 to +4.42). Intervals resample pairs
+within each digit after averaging 12 assignments with measurement
+noise, conditional on one set of weights. The 75% target was missed.
+Comparing the query directly to the two stored cues by cosine selected
+the correct object 80.83% of the time on fresh contacts and 56.58% on
+silhouettes. This diagnostic bypasses prediction of the successor.
+
+Checking all 450 same-digit pairs in both orders gave 63.89% on
+fresh contacts and 52.22% on silhouettes for the jointly adapted
+model. Objects recur across these pairs. All 2,880 scalar arithmetic
+outputs on 360 mixed pairs in both orders matched the original
+seed-17 model before rounding. Other tasks were not tested for retention.
+
 ### Limits of delayed transfer
 
 On 151 pairs of LRS3 recordings, seed 17 scored 49.67% on agreement
