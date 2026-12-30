@@ -836,6 +836,61 @@ still regress. The direct cycle test remains near chance. With both
 recorded channels, supervised sensor alignment did not reliably transfer
 the rule across datasets.
 
+### Matching cross-slot effects on GRID
+
+Only a copy of the video encoder trains. The Joint core, recurrent
+memory, audio encoder and readouts stay frozen. Each condition uses
+800 AdamW updates on the same batches of 32 clips. GRID speakers
+are split 8/2/2. Results average seeds 17, 29 and 41.
+
+For each intervention, the video prediction or target replaces one
+slot at one time in the same recorded context. The effect measures
+changes to the other slot now and one step later when available.
+The reference is an empty slot. Each of the two Exchange rounds
+uses a fixed 16-dimensional subspace estimated from training effects
+predictable from the original video features. The loss compares
+direction and magnitude. Combined losses scale each term by its
+initial value. Exploratory centered runs use the training mean event
+as reference. Evaluation uses the original adaptive depth.
+
+For speech, video predicts native audio features from synchronized
+windows. Adaptation uses no transcripts. The starting model has
+already had supervised training. At test time video alone occupies
+the audio slot. Exact match requires all three words. The native
+video path scores 5.00% and real audio scores 79.93%.
+The shuffle control exchanges clips within speakers. The effect
+loss column uses the original empty reference for every row.
+
+| Video in audio slot | Exact (%) | Per word (%) | Shuffled exact (%) | Effect loss |
+|---|---:|---:|---:|---:|
+| Unadapted video | 2.43 | 27.03 | 1.43 | 0.7732 |
+| Embedding | 4.63 | 35.09 | 1.67 | 0.1846 |
+| Effect | 3.77 | 32.52 | 1.50 | 0.1518 |
+| Embedding + effect | 3.93 | 34.32 | 1.57 | 0.1629 |
+| Centered effect | 3.47 | 33.38 | 1.77 | 0.1667 |
+| Embedding + centered effect | 3.77 | 34.00 | 1.87 | 0.1718 |
+
+For the cycle task, the target is a synthetic video centroid chosen
+by window position. This supplies a known mapping. The audio encoder
+is the previously aligned copy. The embedding control is retrained
+with only video gradients. The full model uses its original sensors
+outside these diagnostics.
+
+| Cycle accuracy (%) | GRID | GRID without carry | CREMA-D | RAVDESS |
+|---|---:|---:|---:|---:|
+| Unadapted video | 50.40 | 50.02 | 50.55 | 49.36 |
+| Embedding | 55.46 | 50.13 | 50.76 | 49.59 |
+| Effect | 50.00 | 50.02 | 49.49 | 49.96 |
+| Embedding + effect | 54.17 | 49.98 | 49.96 | 50.25 |
+| Centered effect | 54.37 | 49.79 | 50.67 | 50.12 |
+| Embedding + centered effect | 55.88 | 50.05 | 49.96 | 50.65 |
+
+On the cycle task, substituting the same training mean at every
+position gives an effect loss of 0.0040. The effect-only encoder
+scores 0.0014, compared with 0.0020 after rotating its predictions
+among windows of each clip. A small effect loss alone is insufficient
+evidence of correct downstream decisions.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
