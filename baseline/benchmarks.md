@@ -1407,6 +1407,60 @@ seed, most sharply on seed 41 (66.69% to 25.17%). Zeroing the
 trained projection restored the original arithmetic results in
 all three runs. No LRS3 task gained two points over shuffle.
 
+### Arithmetic routing and gated current input
+
+On 5,292 USPS pairs per seed, the original and current-input
+models stopped after one round for every operation. Replaying
+the original stop decisions left every depth unchanged. The table
+shows the percentage of pairs with all four answers correct on
+seed 41. Slot restrictions are diagnostic interventions only.
+
+| Current projection applied to | One round | Two rounds | Adaptive |
+|---|---:|---:|---:|
+| None | 66.69 | 3.80 | 66.69 |
+| All slots | 25.17 | 3.68 | 25.17 |
+| Operands only | 66.44 | 3.44 | 66.44 |
+| Operator only | 26.55 | 3.72 | 26.55 |
+
+For the first round, write the output as the input plus the scaled
+Exchange update. Combining the projected input with the original
+update gives 28.51%. Combining the original input with the updated
+Exchange term gives 65.27%. Projecting just the operator embedding
+gives 30.88%, and just its positional embedding gives 61.00%.
+These interventions isolate the large failure on this seed.
+
+The gated variant adds the projected input multiplied by a
+channel-wise sigmoid of a linear map of the concatenated memory
+and current input. The map is shared across slots and tasks.
+No slot masks or task identifiers are supplied. Training follows
+the preceding 600-step protocol. The gate starts at 0.5 and adds
+32,896 trainable parameters to the 16,384 projection weights.
+The constant variant trains with the gate fixed at 0.5. The clamped
+variant fixes it at 0.5 only at evaluation, keeping the projection
+learned with the adaptive gate.
+
+Adaptive scores below average three seeds. GRID columns are
+same-speaker ranking percentages. LRS3 columns are within-clip
+advantages over shuffled predictions in percentage points.
+
+| Variant | GRID forecast | Current | Recall | LRS3 forecast | Current | Recall |
+|---|---:|---:|---:|---:|---:|---:|
+| Original | 52.57 | 53.64 | 58.88 | -0.79 | 0.47 | 0.54 |
+| Memory | 52.30 | 54.21 | 58.77 | -0.95 | 0.48 | 0.30 |
+| Current | 52.15 | 55.14 | 58.82 | -1.02 | 0.58 | 0.41 |
+| Constant 0.5 | 52.29 | 54.52 | 58.90 | -1.05 | 0.40 | 0.46 |
+| Learned gate | 52.31 | 54.38 | 58.87 | -0.90 | 0.45 | 0.52 |
+| Clamped after training | 52.35 | 54.33 | 58.82 | -1.05 | 0.44 | 0.49 |
+
+| Variant | Five-task mean | USPS all four | Mixed arithmetic | Synthetic 4 | GRID order 8 |
+|---|---:|---:|---:|---:|---:|
+| Original | 52.22 | 65.29 | 38.30 | 95.28 | 69.97 |
+| Memory | 52.22 | 65.49 | 38.23 | 95.47 | 70.00 |
+| Current | 52.22 | 49.94 | 35.91 | 95.44 | 70.13 |
+| Constant 0.5 | 52.19 | 64.11 | 38.24 | 95.21 | 70.03 |
+| Learned gate | 52.23 | 65.33 | 38.34 | 95.32 | 70.17 |
+| Clamped after training | 52.22 | 64.66 | 37.92 | 95.16 | 70.00 |
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
