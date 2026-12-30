@@ -118,6 +118,137 @@ reduced 8.65% to 2.07% or 1.39%. A fresh core with the trained head
 scored 0%. The preceding three-stage Joint scored 8.54%, so this test
 does not isolate a benefit from the new recurrent update.
 
+### Calibration without paired observations
+
+The adapted arithmetic models above stay frozen. Both operands pass
+through the same calibration map. The input channels have a fixed
+unknown permutation. A separate estimator matches channels by mean
+intensity and by the correlations between channels within each sensor.
+It uses 25 soft assignment updates, with approximate mass balancing.
+No digit labels, paired images or arithmetic targets enter calibration.
+
+| All four correct (%) | Joint | Transformer |
+| --- | ---: | ---: |
+| MNIST, original input | 56.40 | 31.77 |
+| MNIST, shuffled channels | 0.43 | 0.38 |
+| MNIST, disjoint MNIST reference, means only | 0.28 | 0.23 |
+| MNIST, disjoint MNIST reference, correlations | 56.38 | 32.27 |
+| MNIST, normalized USPS reference, raw input | 1.41 | 0.92 |
+| MNIST, raw USPS reference, raw input | 0.63 | 0.29 |
+| MNIST, USPS reference, both normalized | 29.60 | 12.71 |
+| USPS, original input | 66.72 | 48.30 |
+| USPS, raw MNIST reference, raw input | 0.62 | 0.93 |
+| USPS, MNIST reference, both normalized | 40.23 | 24.23 |
+
+Each MNIST calibration pool contains 7,000 training images. USPS uses
+7,291. Evaluation uses 3,996 MNIST or 648 USPS pairs without operand
+reuse across pairs. The model seeds share calibration data. Within
+MNIST, the Joint difference from original input was −0.02 percentage
+points (paired 95% interval −0.42 to +0.38, resampling pairs within
+digit combinations). Two more disjoint calibration splits gave 56.45%
+and 56.06%. Shuffling the left or right operand separately gave 6.09%
+and 5.74%. Replacing the core with random weights gave 0%.
+
+Raw inputs are normalized after reconstruction into a raw reference
+grid. In the follow-up with both sides normalized, each sensor uses
+its own spatial layout for centering and scaling before scrambling
+the input. Matching then operates on anonymous intensity channels.
+This retains a common spatial prior. The results measure input
+recovery and reuse of a trained calculation, with unequal training
+budgets and previously evaluated data.
+
+#### Touch and projected silhouettes
+
+A fresh affine sensor predicts a projected silhouette from permuted
+tactile intensities. It uses ridge regression on 100 corresponding
+groups of five training objects, independently shuffled within each
+group. Acquisition still uses local coordinates. The old touch encoder
+is bypassed. Test scores average both input orders on all 3,600
+eligible ordered pairs of 100 held objects.
+
+| All four correct (%) | Joint | Transformer |
+| --- | ---: | ---: |
+| Mismatched groups | 3.22 | 3.31 |
+| Matched groups | 4.10 | 2.63 |
+| Exact pairs for calibration | 5.28 | 2.51 |
+| Channel correlations, disjoint pools of 250 | 5.23 | 3.28 |
+
+The Joint gain from matching groups was +0.88 points (95% interval
+−0.90 to +2.85, resampling objects within digit on both axes).
+Both models retrieved the corresponding silhouette from 100 held
+embeddings with 1.00% accuracy using matched groups, equal to chance.
+The last row uses channel correlations in place of ridge regression,
+with 250 different objects per sensor and no groups. Its Joint gain
+over mean matching was +1.49 points
+(−0.42 to +3.45). Neither comparison establishes reliable transfer.
+
+#### Audio and video retrieval
+
+Frozen GRID-trained Joint sensors encode six windows of 12 frames
+per LRS3 clip. A 16-dimensional regularized canonical correlation
+analysis uses 200 training clips. Each query ranks six windows from
+the other modality in its own clip. Scores average both directions
+on 102 held clips. Speaker separation is unknown. This measures a
+linear readout before Exchange.
+
+| Calibration signal | Top 1 (%) |
+| --- | ---: |
+| Window synchronization | 27.86 |
+| Clip means, no window correspondence | 20.86 |
+| Mismatched clips | 15.69 |
+| Independent recordings, recurrence ranks | 16.67 |
+| Independent recordings, local Gaussian similarity | 16.48 |
+
+Clip means gained 5.17 points over mismatched clips (paired 95%
+interval +2.75 to +7.63 by clip). Matching positions across unrelated
+clips gave 16.57% with the same projection. The independent conditions
+used 100 video clips and 100 different audio clips. They aligned
+windows by estimated recurrence within each stream. Neither reliably
+beat the one-in-six chance level.
+
+A separate statistical control used [Multiple Features](https://archive.ics.uci.edu/dataset/72/multiple+features)
+profile correlations and Zernike moments of the same glyphs. After
+a post hoc duplicate check, paired means of 398 groups of four gave
+53.54% bidirectional top 1 among 400 candidates, versus 0.42% with
+shuffled groups and 61.13% with exact pairs. On two disjoint pools
+of 796, matching within-view similarity graphs gave 0.38% versus
+0.29% with shuffled assignments. This control uses no Joint weights.
+
+#### Independent synthetic streams
+
+Two new waveform sensors feed the frozen Joint Recurrent core and
+its trained head for delayed agreement of movement directions.
+Each stream has three distinct noisy states. Across 32 noise grids
+the test covers nine starting pairs and four direction combinations.
+A separate affine map per sensor is learned before evaluation.
+
+| Calibration | Accuracy (%) |
+| --- | ---: |
+| Original sensors | 94.73 |
+| Unordered groups with shared, varying state counts | 99.88 |
+| Groups with identical counts throughout | 50.78 |
+| Independent streams, three clusters per sensor | 100.00 |
+| Independent streams, continuous cosine recurrence | 65.55 |
+| Independent streams, continuous local Gaussian recurrence | 88.47 |
+| Local Gaussian recurrence, randomized core | 50.04 |
+| Local Gaussian recurrence, time shuffled during calibration | 49.94 |
+| Local Gaussian recurrence, symmetric transition law | 50.50 |
+
+Independent calibration uses 3,072 observations per stream with
+uniform stationary frequencies and repeat probabilities 0.70, 0.50
+and 0.33. Clustering uses the known state count and orders centroids
+by repeat probability. Swapping two persistence signatures in one
+sensor inverted every answer with that estimator.
+
+The continuous estimators rank observations by how often similar
+events have similar successors, then fit ridge regression on
+rank-matched samples. They receive no state count. Cosine similarity
+uses nine calibrations across three model seeds. The local Gaussian
+variant scored 88.35% on those same calibrations and 88.59% on nine
+additional ones. Only 15 of 18 exceeded 80%, with a minimum of 0.17%.
+This sensitivity to calibration and the chance-level LRS3 results
+limit the evidence for transfer without shared observations.
+
 ### Limits of delayed transfer
 
 On 151 pairs of LRS3 recordings, seed 17 scored 49.67% on agreement
