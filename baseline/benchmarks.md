@@ -1110,6 +1110,76 @@ ranking improved by 2.54, 2.65 and 3.88 percentage points in seed
 order. Video replay was added after observing a visual regression
 on this same evaluation, so independent replication is needed.
 
+### Sequential learning and transfer to LRS3
+
+Joint continues from the fast-memory model with video replay.
+The corresponding Transformer starts from the supervised transition
+benchmark and receives the same forecast training, using its final
+layer at the higher rate. Each system keeps its own frozen sensors
+and readouts. This compares systems with different target embeddings,
+not isolated cores. Each stage uses 600 updates of 128 GRID clips.
+The previous model teaches retention, including its predictions on
+earlier stages. Inference uses only the student.
+
+With one sensor visible, the stages target the opposite sensor one
+window ahead, at the same time, then one window back. Recall reads
+after a blank tick following each observation. The current and future
+tasks share an output and have no task selector. GRID ranks the true
+target against another clip of the same speaker at the same position.
+Scores average both directions and seeds 17, 29 and 41. Joint uses
+adaptive depth. Chance is 50% on all ranking tasks.
+
+| System and latest stage | Forecast | Current | Recall | Five-task mean | USPS all four | Synthetic 4 | GRID order 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Joint, initial | 50.10 | 49.94 | 50.14 | 52.18 | 65.18 | 95.33 | 70.33 |
+| Joint, forecast | 53.12 | 49.83 | 50.10 | 52.23 | 65.31 | 95.38 | 71.00 |
+| Joint, current | 52.51 | 53.82 | 50.14 | 52.23 | 65.24 | 95.31 | 71.03 |
+| Joint, recall | 52.57 | 53.64 | 58.88 | 52.22 | 65.29 | 95.28 | 69.97 |
+| Transformer, initial | 50.56 | 50.16 | 50.30 | 49.61 | 49.73 | 50.06 | 52.43 |
+| Transformer, forecast | 52.58 | 49.53 | 50.85 | 49.08 | 48.07 | 50.11 | 52.53 |
+| Transformer, current | 52.25 | 51.88 | 51.09 | 49.11 | 47.97 | 50.00 | 52.57 |
+| Transformer, recall | 52.31 | 52.17 | 52.77 | 49.06 | 48.10 | 50.17 | 52.80 |
+
+For [LRS3](https://huggingface.co/datasets/mattymchen/lrs3-test/tree/9c28ed4b7c87b720f030b5996ef6e7789d7f4a8a)
+we used the first 72 frames of all 302 of 1,321 recordings long
+enough for six full windows. No LRS3 examples entered training.
+Audio alignment assumes 640 samples per frame, without timestamps.
+The export lacks speaker IDs. Each target competes against every
+other eligible window from the same recording. The same GRID training
+mean centers all candidates for a given query. Shuffling reassigns
+predictions across clips while keeping time positions. The table
+uses final weights and repeats this within-clip protocol on GRID.
+
+| System and target | GRID | GRID shuffled | LRS3 | LRS3 shuffled | LRS3 before learning target |
+|---|---:|---:|---:|---:|---:|
+| Joint, forecast | 58.72 | 57.61 | 50.85 | 51.64 | 50.20 |
+| Joint, current | 64.64 | 61.55 | 48.76 | 48.30 | 49.05 |
+| Joint, recall | 64.09 | 56.20 | 46.82 | 46.28 | 47.09 |
+| Transformer, forecast | 59.05 | 57.37 | 51.33 | 51.46 | 49.88 |
+| Transformer, current | 57.80 | 56.45 | 49.35 | 49.76 | 49.79 |
+| Transformer, recall | 54.71 | 53.12 | 48.62 | 48.97 | 48.48 |
+
+Replacing earlier observations preserves the latest input and
+the blank tick. GRID replacement uses another same-speaker recording.
+The LRS3 control uses another recording from the export.
+
+| Final recall | GRID | GRID replaced | LRS3 | LRS3 replaced |
+|---|---:|---:|---:|---:|
+| Joint | 58.88 | 52.60 | 46.82 | 46.30 |
+| Transformer | 52.77 | 49.94 | 48.62 | 48.97 |
+
+All three Joint stages improved the corresponding GRID score by
+more than two percentage points on average, with positive gains in
+all seeds. Transformer met this criterion for forecast and current
+recovery. Joint retained both earlier ranking skills within one point,
+but delayed GRID order fell by 1.03 points from the forecast stage,
+exceeding the one-point retention limit.
+
+External transfer required a final score above 52%, gains above two
+points over both shuffled predictions and the pre-acquisition score,
+and positive gains in all seeds. Neither system passed for any target.
+The systems use different pretrained encoders and feature spaces.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
