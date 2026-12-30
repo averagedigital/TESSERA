@@ -1461,6 +1461,54 @@ advantages over shuffled predictions in percentage points.
 | Learned gate | 52.23 | 65.33 | 38.34 | 95.32 | 70.17 |
 | Clamped after training | 52.22 | 64.66 | 37.92 | 95.16 | 70.00 |
 
+### Current input confined to the Exchange update
+
+The local GRU retains its state h. Exchange receives u = h + Wx
+and returns a correction. The state passed to fusion is
+h + α (Exchange(u) − u), using the existing learned scale α.
+The depth controller sees the corrected first round. W is shared
+across slots and tasks. A zero projection reproduced every original
+benchmark score on seeds 17, 29 and 41.
+
+The reused variant takes W from the earlier current-input experiment.
+The trained variant learns W from zero under the same 600-step
+protocol. The memory control substitutes h for x. All three use the
+same frozen sequence model. GRID shows adaptive same-speaker ranking
+percentages. LRS3 shows within-clip advantages over shuffled predictions
+in percentage points. Values average both directions and three seeds.
+
+| Variant | GRID forecast | Current | Recall | LRS3 forecast | Current | Recall |
+|---|---:|---:|---:|---:|---:|---:|
+| Original | 52.57 | 53.64 | 58.88 | -0.79 | 0.47 | 0.54 |
+| Memory | 52.30 | 54.21 | 58.77 | -0.95 | 0.48 | 0.30 |
+| Current | 52.15 | 55.14 | 58.82 | -1.02 | 0.58 | 0.41 |
+| Gated current | 52.31 | 54.38 | 58.87 | -0.90 | 0.45 | 0.52 |
+| Update only, reused | 52.35 | 54.59 | 58.85 | -1.00 | 0.40 | 0.48 |
+| Update only, trained | 52.01 | 55.30 | 58.89 | -1.01 | 0.42 | 0.46 |
+| Update only, memory | 52.31 | 54.23 | 58.82 | -0.89 | 0.37 | 0.42 |
+
+The last two columns measure whether replacing an observation with
+the paired modality has a more similar effect than replacing it with
+an unrelated observation. These scores use two rounds and fusion for
+all models, measured one or two steps after the substitution.
+
+| Variant | Five-task mean | USPS all four | Mixed arithmetic | Synthetic 4 | GRID order 8 | Effect 1 | Effect 2 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | 52.22 | 65.29 | 38.30 | 95.28 | 69.97 | 54.62 | 51.89 |
+| Memory | 52.22 | 65.49 | 38.23 | 95.47 | 70.00 | 54.56 | 51.84 |
+| Current | 52.22 | 49.94 | 35.91 | 95.44 | 70.13 | 54.67 | 51.88 |
+| Gated current | 52.23 | 65.33 | 38.34 | 95.32 | 70.17 | 54.57 | 51.89 |
+| Update only, reused | 52.24 | 63.61 | 37.88 | 95.31 | 70.13 | 54.64 | 51.80 |
+| Update only, trained | 52.18 | 64.40 | 38.02 | 95.38 | 70.10 | 54.64 | 51.83 |
+| Update only, memory | 52.26 | 65.38 | 38.28 | 95.18 | 70.03 | 54.80 | 51.92 |
+
+Training the update-only projection improved GRID current matching
+by 1.66 points over the original and 1.07 over its memory control.
+Both gains were positive on all three seeds and below the two-point
+target. On seed 41, reusing the current projection raised USPS
+all-four accuracy from 25.17% to 65.27%. Training from zero gave
+65.91% on that seed. No LRS3 advantage reached two points.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
