@@ -1180,6 +1180,87 @@ points over both shuffled predictions and the pre-acquisition score,
 and positive gains in all seeds. Neither system passed for any target.
 The systems use different pretrained encoders and feature spaces.
 
+### Sensor adaptation with frozen sequence models
+
+The 302 LRS3 clips above are divided into three contiguous blocks
+by source index. Each clip is scored once per seed with sensors fit
+on the other blocks, excluding training indices within five positions
+of the test block. The folds use 197 to 200 adaptation clips. Speaker
+separation cannot be verified. No transcripts are used.
+
+Only copies of the audio and video encoders receive updates.
+Each fit uses 300 AdamW steps on 32 clips with GRID training-feature
+replay. Marginal matching aligns means and covariance of deviations
+from clip means. Joint matching adds cross-sensor covariance. The
+rotation control shifts audio by one window for that term. The
+exploratory synchrony loss matches windows in 32 directions derived
+from GRID cross-covariance. Sequence models and task heads are
+excluded from optimization.
+
+The input sensor changes while the target encoder and GRID centers
+remain fixed. Scores are within-clip ranking percentages, averaged
+over both directions and three seeds. Shuffled predictions come
+from other clips in the same fold. Chance is 50%.
+
+| System and sensor fit | Forecast | Shuffled | Current | Shuffled | Recall | Shuffled |
+|---|---:|---:|---:|---:|---:|---:|
+| Joint, Original | 50.85 | 51.38 | 48.76 | 48.26 | 46.82 | 46.30 |
+| Joint, Marginal moments | 51.04 | 51.30 | 49.23 | 49.03 | 47.04 | 46.83 |
+| Joint, Rotated audio | 51.31 | 51.25 | 48.96 | 49.38 | 46.99 | 46.64 |
+| Joint, Joint moments | 50.54 | 51.24 | 49.37 | 48.98 | 47.17 | 46.73 |
+| Joint, Joint moments + synchrony | 50.42 | 51.37 | 49.09 | 48.55 | 46.97 | 46.70 |
+| Transformer, Original | 51.33 | 51.04 | 49.35 | 49.79 | 48.62 | 48.57 |
+| Transformer, Marginal moments | 51.00 | 50.92 | 49.72 | 50.03 | 48.73 | 48.39 |
+| Transformer, Rotated audio | 51.10 | 50.97 | 49.91 | 49.93 | 48.85 | 48.19 |
+| Transformer, Joint moments | 50.99 | 51.17 | 50.04 | 49.75 | 48.68 | 48.14 |
+| Transformer, Joint moments + synchrony | 50.55 | 51.17 | 49.95 | 50.11 | 48.79 | 48.18 |
+
+Changing the target sensor changes the ranking problem itself.
+The following Joint controls isolate this effect for joint moment
+matching. The prior core predates all three learning stages.
+
+| Joint configuration | Forecast | Current | Recall |
+|---|---:|---:|---:|
+| Input only | 50.54 | 49.37 | 47.17 |
+| Target only | 50.93 | 49.83 | 49.74 |
+| Both sensors | 50.01 | 51.02 | 50.91 |
+| Input only, prior core | 50.39 | 48.69 | 49.44 |
+| Both sensors, additional synchrony loss | 50.28 | 50.79 | 50.03 |
+
+On GRID the same input sensors are scored against the original
+targets with a same-speaker decoy. These are averages over fits.
+
+| Joint on GRID | Forecast | Current | Recall |
+|---|---:|---:|---:|
+| Original | 52.57 | 53.64 | 58.88 |
+| Joint moments | 52.54 | 53.66 | 58.69 |
+| Joint moments + synchrony | 52.35 | 53.60 | 58.30 |
+
+The direct synchrony check uses only sensor features. It ranks the
+corresponding audio and video windows against other windows in the
+same clip. The shuffled check swaps audio across recordings.
+
+| System | Original | Original shuffled | Adapted | Adapted shuffled |
+|---|---:|---:|---:|---:|
+| Joint | 49.92 | 48.79 | 61.16 | 50.77 |
+| Transformer | 49.02 | 48.86 | 62.04 | 49.97 |
+
+The preceding direct check subtracts the mean of the entire clip.
+As a second check, each sensor uses a fixed mean estimated only on
+its adaptation split. Each projected feature then uses a single
+window. The candidate set still spans the recording.
+
+| Fixed centering | Original | Original shuffled | Adapted | Adapted shuffled |
+|---|---:|---:|---:|---:|
+| Joint | 50.06 | 49.02 | 59.81 | 50.68 |
+| Transformer | 49.35 | 49.14 | 60.36 | 49.85 |
+
+Recovery required a score above 52%, gains above two percentage
+points over both the original and shuffled scores and positive gains
+in all seeds. Neither system met these conditions for any of the
+three tasks. The direct synchrony check uses a different readout
+and does not demonstrate transfer through the frozen core.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
