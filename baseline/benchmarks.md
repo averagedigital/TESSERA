@@ -561,6 +561,69 @@ video with GRID audio scored 37.77%. On 74 pairs long enough for both
 windows at the original playback speed, Joint scored 45.16% at that
 speed and 41.22% after resampling to a common duration.
 
+### Order controls across speech datasets
+
+Starting from the 1,200-update PCGrad checkpoints, the models train
+for 800 more updates with the original 11 objectives and frozen teacher
+targets. The order loss averages the original GRID task and a second
+task using adjacent interior windows. Each mixed batch for this second
+task contains eight GRID and eight CREMA-D pairs. The GRID control uses
+16 GRID pairs. The two clips in each pair come from the same speaker.
+The label says whether the two orders agree across video and audio.
+
+Within a window, temporal centering and binary ranks conditional on the
+two preceding signs give every frame equal numbers of both signs. The
+first two lag difference energies are constant. All four orientations
+occur equally often. This removes these specific cues. Wider statistical
+probes can still use spatial and spectral patterns.
+
+[RAVDESS](https://zenodo.org/records/1188976) is excluded from training
+and alignment. Eight speech clips per actor give 96 disjoint pairs from
+24 actors and 384 orientations. CREMA-D evaluation uses 11 excluded
+actors from the same development corpus.
+
+| Adjacent order accuracy after 4 steps (%) | GRID | CREMA-D | RAVDESS |
+|---|---:|---:|---:|
+| Joint before | 49.98 | 48.48 | 48.96 |
+| Joint, GRID only for order | 50.30 | 49.24 | 50.26 |
+| Joint, two sources | 50.82 | 51.52 | 48.70 |
+| Transformer, two sources | 50.15 | 48.11 | 48.61 |
+| Joint, random core | 50.02 | 49.62 | 49.74 |
+| Joint, untrained replacement encoders | 50.07 | 50.00 | 50.26 |
+| Joint, aligned video replacement | 50.68 | 51.14 | 48.00 |
+| Joint, aligned audio replacement | 49.78 | 48.86 | 49.31 |
+| Joint, both aligned replacements | 50.55 | 50.00 | 47.48 |
+
+Replacement encoders use a different video convolutional network and a
+temporal audio convolutional network. Only these encoders are fitted,
+using paired training embeddings for 800 updates without order labels.
+The core and linear readout remain frozen.
+
+| Test accuracy (%) | Joint before | Joint, GRID order | Joint, mixed order | Transformer, mixed order |
+|---|---:|---:|---:|---:|
+| Original GRID order, 4 steps | 79.83 | 81.63 | 81.73 | 53.97 |
+| Original GRID order, 8 steps | 66.50 | 70.60 | 70.50 | 52.30 |
+| Five-task mean | 52.27 | 52.03 | 52.01 | 49.91 |
+| MultiWOZ populated fields | 78.52 | 79.48 | 79.49 | 78.31 |
+| USPS all four | 63.37 | 64.83 | 64.80 | 49.19 |
+| Image and touch | 37.72 | 38.03 | 38.03 | 27.88 |
+
+On the original GRID task, a separate pair of replacement encoders
+aligned on original GRID training inputs scored 82.23% together versus
+50.40% before alignment and 81.73% with the original sensors.
+
+On adjacent RAVDESS windows the mixed Joint score was 48.70% (95%
+interval 45.66–51.65%, 10,000 actor bootstrap samples after averaging
+seeds). A linear probe using additional spatial, spectral and temporal
+statistics scored 47.92% and a small nonlinear probe scored 56.25%.
+Giving equal weight to all four combinations of the linear probe's
+binary direction predictions gave Joint 49.98%.
+
+On the same GRID pairs with windows 0 and 4, the mixed Joint model
+scored 79.00% before the binary transformation and 51.77% after it.
+The transformation may also remove useful information. This comparison
+does not identify which features the original model used.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
