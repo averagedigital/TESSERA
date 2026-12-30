@@ -168,3 +168,41 @@ def test_observation_checkpoint_rejects_bad_payload(tmp_path, defect):
     torch.save(data, path)
     with pytest.raises(ValueError, match="observation"):
         Joint.load(path)
+
+
+def test_baseline_rejects_unpinned_checkpoint(tmp_path):
+    path = tmp_path / "other.pt"
+    torch.save(checkpoint(tmp_path), path)
+    with pytest.raises(ValueError, match="SHA-256"):
+        Joint.load_baseline(path)
+
+
+def test_feedback_stream_and_forecast():
+    from loops.recurrent import Forecast
+
+    torch.manual_seed(17)
+    core = RecurrentSituation(16).eval()
+    x = torch.randn(4, 7, 2, 16)
+    original = core(x)
+    core.feedback = nn.Linear(16, 16, bias=False)
+    y, depth = core.sequence(x)
+    torch.testing.assert_close(y[:, 0], original[:, 0])
+    assert not torch.allclose(y[:, 1:], original[:, 1:])
+    state = None
+    for i, event in enumerate(x.unbind(1)):
+        state = core.update(event, state)
+        before, steps = core.read(state)
+        core.read(state, lambda h, z: torch.ones(len(h), dtype=torch.bool))
+        torch.testing.assert_close(core.read(state)[0], y[:, i], atol=2e-5, rtol=2e-5)
+        assert torch.equal(steps, depth[:, i])
+        assert torch.equal(before, core.read(state)[0])
+
+    forecast = Forecast(core)
+    maps = torch.randn(4, 8, 2, 256)
+    assert forecast(maps).shape == (4, 4, 4)
+    torch.testing.assert_close(forecast(maps[:, :5]), forecast(maps)[:, :1])
+    assert forecast.relation(x[:, 0]).shape == (4,)
+    with pytest.raises(ValueError):
+        forecast.relation(x[:, 0] * torch.nan)
+    with pytest.raises(ValueError):
+        forecast(maps[:, :4])

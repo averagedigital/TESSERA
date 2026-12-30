@@ -1,7 +1,7 @@
 """Recurrent exchange and auxiliary readers for extended Joint checkpoints."""
 import torch
 from torch import nn
-from torch.nn.functional import layer_norm
+from torch.nn.functional import layer_norm, normalize
 
 from loops.situation import Situation
 
@@ -15,9 +15,13 @@ class RecurrentSituation(Situation):
         self.joint = nn.GRU(3 * d, d, batch_first=True)
         self.project = nn.Linear(d, d, bias=False)
         self.route = nn.Linear(d, d, bias=False)
+        self.feedback = None
 
-    def _exchange(self, h, x, stop):
-        source = h + self.route(x.reshape_as(h))
+    def _exchange(self, h, x, stop, prior=None):
+        routed = self.route(x.reshape_as(h))
+        if self.feedback is not None and prior is not None:
+            routed = routed + self.feedback(layer_norm(prior, (h.size(-1),)))
+        source = h + routed
         first = self.core.step(source, source, 0)
         out = h + self.scale * (first - source)
         done = self.halt(out.mean(1)).squeeze(-1) >= 0 if stop is None else stop(h, out)
@@ -44,6 +48,15 @@ class RecurrentSituation(Situation):
     def sequence(self, x, stop=None):
         previous = torch.cat((torch.zeros_like(x[:, :1]), x[:, :-1]), 1)
         h = self._run(x, previous, None)[0]
+        if self.feedback is not None:
+            values, depths = [], []
+            prior = None
+            for local, event in zip(h.reshape_as(x).unbind(1), x.unbind(1)):
+                y, depth = self._exchange(local, event, stop, prior)
+                value, prior = self._fuse(local[:, None], y[:, None], prior)
+                values.append(value[:, 0])
+                depths.append(depth)
+            return torch.stack(values, 1), torch.stack(depths, 1)
         y, depth = self._exchange(h, x, stop)
         return self._fuse(h.reshape_as(x), y.reshape_as(x))[0], depth.view(x.shape[:2])
 
@@ -56,7 +69,7 @@ class RecurrentSituation(Situation):
                 raise ValueError("state and event shapes must agree")
             previous, hidden, prior = state[:3]
         h, last = self._run(event[:, None], previous[:, None], hidden)
-        y, depth = self._exchange(h, event, None)
+        y, depth = self._exchange(h, event, None, prior)
         value, z = self._fuse(h[:, None], y[:, None], prior)
         return event.clone(), last, z, value[:, 0], depth, prior
 
@@ -65,8 +78,34 @@ class RecurrentSituation(Situation):
         if stop is None:
             return state[3], state[4]
         h = state[1]
-        y, depth = self._exchange(h, state[0], stop)
+        y, depth = self._exchange(h, state[0], stop, state[5])
         return self._fuse(h[:, None], y[:, None], state[5])[0][:, 0], depth
+
+
+class Forecast(nn.Module):
+    """Predict planar motion and rank pairs of encoded observations."""
+
+    def __init__(self, core):
+        super().__init__()
+        self.core = core
+        d = core.memory.hidden_size
+        self.enc = nn.Sequential(nn.Linear(256, 256), nn.LayerNorm(256), nn.GELU(), nn.Linear(256, d))
+        self.head = nn.Sequential(nn.LayerNorm(2 * d), nn.Linear(2 * d, 256), nn.GELU(), nn.Linear(256, 7))
+        self.readout = nn.Linear(d, 1)
+
+    def forward(self, x):
+        if (x.ndim != 4 or x.shape[1] < 5 or x.shape[2:] != (2, 256)
+                or not x.numel() or not x.isfinite().all()):
+            raise ValueError("expected finite motion maps [batch, 4 + horizon, 2, 256]")
+        states = self.core(self.enc(x))
+        return self.head(states[:, 4:].flatten(2))[..., :4]
+
+    def relation(self, x):
+        d = self.readout.in_features
+        if x.ndim != 3 or x.shape[1:] != (2, d) or not x.numel() or not x.isfinite().all():
+            raise ValueError(f"expected finite observation pairs [batch, 2, {d}]")
+        states = self.core((normalize(x, dim=-1) * d**0.5)[:, None])
+        return self.readout(states[:, 0, 0]).flatten()
 
 
 class World(nn.Module):

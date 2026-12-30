@@ -1,4 +1,7 @@
 """One causal Situation core with parallel multimodal and numerical readouts."""
+import hashlib
+import io
+from pathlib import Path
 import re
 
 import torch
@@ -7,10 +10,12 @@ from torch import nn
 from baseline.retrieval import MeetingMemory
 from baseline.stream import Stream
 from loops.multimodal import Multimodal
-from loops.recurrent import ObservationReader, RecurrentSituation, Sensors, World
+from loops.recurrent import Forecast, ObservationReader, RecurrentSituation, Sensors, World
 from loops.situation import Situation
 
 
+BASELINE_VERSION = "0.0.1"
+BASELINE_SHA256 = "e6b1690de322c477c15f36454d086384e875ad8221297cbb6d50a33c67b77a77"
 RECURRENT_FORMATS = ("tessera-joint-recurrent-1", "tessera-joint-recurrent-2")
 
 
@@ -238,6 +243,28 @@ class Joint(nn.Module):
         if data.get("format") in RECURRENT_FORMATS:
             return cls._extended(data)[0]
         return cls._restore(data)
+
+    @classmethod
+    def load_baseline(cls, path):
+        """Return the extended bundle plus a shared forecast interface."""
+        raw = Path(path).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != BASELINE_SHA256:
+            raise ValueError(f"SHA-256 mismatch for TESSERA Joint {BASELINE_VERSION}")
+        data = torch.load(io.BytesIO(raw), map_location="cpu", weights_only=True)
+        if data.get("format") != "joint-e111":
+            raise ValueError("unexpected baseline format")
+        joint, world, sensors, order, stats = cls._extended(data["base"])
+        core = joint.core
+        d = core.memory.hidden_size
+        core.feedback = nn.Linear(d, d, bias=False)
+        core.feedback.load_state_dict(data["z"])
+        forecast = Forecast(core)
+        forecast.enc.load_state_dict(data["encoder"])
+        forecast.head.load_state_dict(data["head"])
+        forecast.readout.load_state_dict(data["relation"])
+        for module in (joint, world, sensors, order, forecast):
+            module.eval().requires_grad_(False)
+        return joint, world, sensors, order, stats, forecast
 
     @classmethod
     def load_extended(cls, path):
