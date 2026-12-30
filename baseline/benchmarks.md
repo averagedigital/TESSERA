@@ -1261,6 +1261,63 @@ in all seeds. Neither system met these conditions for any of the
 three tasks. The direct synchrony check uses a different readout
 and does not demonstrate transfer through the frozen core.
 
+### Layerwise cross-sensor probes on GRID and LRS3
+
+The final sequential Joint model stays frozen. Each probe maps both
+128-dimensional slots to the opposite sensor with a linear ridge fit
+shared across time. Only one input sensor is visible. The penalty is
+0.1 times the mean Gram diagonal, including inactive dimensions.
+Features and targets use training means per position. Recall probes
+read after a blank tick, except the sensor control which sees only
+the latest real window. The two Exchange rows use scaled outputs
+before fusion. Adaptive depth is a separate inference path.
+
+Both corpora use within-clip ranking here. Each cell gives the win
+rate (%) and its difference in percentage points from predictions
+shuffled across clips at the same position, within speaker on GRID
+and within test fold on LRS3. Results average both directions and
+three seeds, weighting test clips equally. GRID uses 3,997 training
+and 1,000 test clips with disjoint speakers. LRS3 uses the same
+302 clips and blocked folds as the sensor benchmark above. Local
+probes use 197–200 training clips per fold. LRS3 speaker overlap
+is unknown.
+
+| Probe fit → test | Readout | Forecast | Current | Recall |
+|---|---|---:|---:|---:|
+| GRID → GRID | Sensors | 57.27 (+5.40) | 66.78 (+13.01) | 58.86 (+6.69) |
+| GRID → GRID | Situation | 55.02 (+4.93) | 62.11 (+10.99) | 59.71 (+8.85) |
+| GRID → GRID | Exchange 1 | 55.67 (+5.03) | 62.52 (+11.43) | 59.52 (+8.78) |
+| GRID → GRID | Exchange 2 | 55.78 (+5.15) | 62.37 (+11.50) | 59.33 (+8.65) |
+| GRID → GRID | DeltaFusion | 55.82 (+4.84) | 62.14 (+11.05) | 61.46 (+10.28) |
+| GRID → GRID | Adaptive | 55.88 (+4.83) | 62.05 (+10.97) | 61.38 (+10.15) |
+| GRID → LRS3 | Sensors | 49.52 (-0.65) | 49.27 (-0.34) | 47.56 (-1.43) |
+| GRID → LRS3 | Situation | 50.91 (+0.66) | 48.92 (-0.07) | 47.42 (-1.69) |
+| GRID → LRS3 | Exchange 1 | 50.99 (+0.51) | 49.54 (+0.12) | 47.76 (-1.34) |
+| GRID → LRS3 | Exchange 2 | 50.79 (+0.45) | 49.62 (+0.33) | 47.94 (-1.50) |
+| GRID → LRS3 | DeltaFusion | 50.77 (+0.36) | 50.46 (+0.48) | 49.05 (-0.93) |
+| GRID → LRS3 | Adaptive | 50.67 (+0.12) | 50.08 (+0.24) | 49.12 (-0.94) |
+| LRS3 → LRS3 | Sensors | 51.45 (+1.46) | 59.19 (+9.02) | 51.90 (+1.39) |
+| LRS3 → LRS3 | Situation | 49.98 (-0.01) | 54.55 (+4.42) | 52.02 (+1.77) |
+| LRS3 → LRS3 | Exchange 1 | 50.31 (+0.48) | 54.55 (+4.12) | 52.02 (+2.03) |
+| LRS3 → LRS3 | Exchange 2 | 50.40 (+0.70) | 54.59 (+4.12) | 52.21 (+2.35) |
+| LRS3 → LRS3 | DeltaFusion | 50.47 (+0.85) | 54.39 (+3.95) | 52.29 (+2.24) |
+| LRS3 → LRS3 | Adaptive | 50.42 (+0.65) | 54.44 (+3.98) | 52.00 (+1.92) |
+
+With GRID probe weights and LRS3 training means alone, the current
+sensor advantage is −0.41 pp. With local fits it drops by 4.60 pp
+from sensors to Situation, including 6.81 pp for video input and
+2.38 pp for audio input. All three seeds show a drop on average
+across directions. The corresponding drop on GRID is 2.02 pp
+with all training clips and 2.70 pp with 200. No subsequent fixed
+stage loses more than 2 pp on any task in the table.
+
+Reading only the receiving slot after Exchange 1 gives +4.58 pp
+on local LRS3 current matching. Replacing earlier history while
+keeping the latest observation reduces DeltaFusion recall by
+7.03 pp on GRID and 2.10 pp on local LRS3. These probes measure
+linear accessibility. They cannot establish irreversible loss or
+separate corpus differences from timing and sensor effects.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
