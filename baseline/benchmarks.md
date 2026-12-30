@@ -397,6 +397,40 @@ At the original core rate, dialogue accuracy fell even in isolation.
 Giving empty and populated targets equal weight improved exact matches
 at the cost of accuracy on populated fields.
 
+### Shared-core gradient updates
+
+Validation before interpolation, using all 11 objectives and the higher
+core learning rate above. Each method uses AdamW. GradNorm adjusts loss
+weights for the shared core only (exponent 1.5). PCGrad projects each
+task gradient against conflicting gradients in random order. Both use
+the same unweighted gradients outside the core before global clipping.
+After each update the core step length is matched to the recorded AdamW
+step for that seed within 0.1%. This comparison requires a control run.
+
+| Validation metric | AdamW | GradNorm | PCGrad |
+|---|---:|---:|---:|
+| Order after 4 steps (%) | 68.67 | 71.27 | 77.87 |
+| Order after 8 steps (%) | 57.63 | 59.73 | 64.90 |
+| Effect after 2 windows (%) | 53.88 | 53.47 | 54.08 |
+| GRID (%) | 71.70 | 72.43 | 72.57 |
+| GQA (%) | 60.01 | 59.98 | 60.03 |
+| MultiWOZ (%) | 59.28 | 59.28 | 59.22 |
+| MSC (%) | 8.60 | 8.72 | 8.74 |
+| QMSum (%) | 48.38 | 47.68 | 48.52 |
+| Five-task mean (%) | 49.60 | 49.62 | 49.82 |
+| PushT recall RMSE (lower is better) | 13.46 | 13.47 | 13.41 |
+
+PCGrad improved four-step order by 10.0, 4.4 and 13.2 points across
+the three seeds. Its largest single drop on the five original validation
+tasks was 0.29 points. GradNorm lost 0.84 points on QMSum for two seeds.
+The small difference in effect accuracy was inconsistent across seeds.
+
+The AdamW control reproduced the previous four-step order scores exactly.
+For seed 41, GRID accuracy differed by 0.20 points from the previous run,
+exceeding the 0.10-point replay tolerance. Comparisons here use the new
+control. These validation scores do not establish parity with the original
+pre-production checkpoint.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
