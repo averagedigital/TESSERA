@@ -624,6 +624,96 @@ scored 79.00% before the binary transformation and 51.77% after it.
 The transformation may also remove useful information. This comparison
 does not identify which features the original model used.
 
+### Controlled audiovisual transitions
+
+Each channel moves one step clockwise or counterclockwise on a
+three-state cycle. Two video events precede two audio events with
+two blank steps between channels. After four more blank steps, the
+model predicts whether the directions agree. The inputs are synthetic
+binary patterns with the same dimensions as the speech inputs.
+A fixed block identifies the state exactly. A quarter of the blocks
+carry random patterns. The test reuses all 36 transition combinations
+with 100 new noise draws. This tests a fixed rule under new noise.
+Generalization to unseen rules remains untested.
+
+Each run continues the corresponding two-source checkpoint for 800
+updates, retaining the previous objectives and assigning half the
+order loss to this task. Values are percentages averaged over seeds
+17, 29 and 41. Removing any one event or either channel gives 50%
+by construction and in evaluation.
+
+| Accuracy | Joint | Transformer |
+|---|---:|---:|
+| Agreement before training | 49.90 | 50.02 |
+| Agreement after training | 50.05 | 50.06 |
+| Starting core restored, trained sensors and readout | 50.23 | 50.06 |
+| Random core, trained sensors and readout | 49.95 | 50.00 |
+| Agreement with half the blocks randomized | 49.87 | 50.21 |
+| Original GRID order after training | 82.27 | 54.80 |
+| Five-task mean after training | 52.23 | 49.61 |
+
+Separate controls freeze the starting sensors and update only the
+core and linear readout for 800 steps. Video and audio direction
+use separately trained checkpoints with the other channel blank.
+The last two direction rows restore the starting core while keeping
+the corresponding trained readout.
+
+| Isolated task | Joint | Transformer |
+|---|---:|---:|
+| Agreement | 50.07 | 50.18 |
+| Agreement with progressively varied starting states | 50.44 | 50.05 |
+| Video direction | 92.22 | 96.89 |
+| Audio direction | 98.94 | 99.89 |
+| Video direction, starting core | 49.44 | 50.50 |
+| Audio direction, starting core | 51.50 | 49.50 |
+
+A second joint training condition assigns half the synthetic loss
+to agreement and a quarter to each direction with the other channel
+blank. All three predictions use the same head. This adds training
+examples per step. Both conditions below use the same fresh noise.
+
+| Shared readout | Joint | Transformer |
+|---|---:|---:|
+| Agreement without direction targets | 49.97 | 50.04 |
+| Agreement with direction targets | 50.03 | 50.06 |
+| Video direction with direction targets | 47.94 | 49.11 |
+| Audio direction with direction targets | 86.56 | 79.22 |
+
+Ridge classifiers fitted on separate noise draws measure how well
+video direction can be read from the frozen outputs of the first
+training condition. Each column uses a separate fit. Silent trials
+zero the audio embeddings and preserve timing.
+
+| Video direction probe | After video | Before audio | After audio interval | At answer |
+|---|---:|---:|---:|---:|
+| Joint, paired | 77.39 | 77.44 | 55.87 | 54.81 |
+| Joint, silent | 77.39 | 77.44 | 78.72 | 74.11 |
+| Transformer, paired | 55.67 | 55.06 | 49.86 | 50.07 |
+| Transformer, silent | 55.67 | 55.06 | 55.39 | 56.94 |
+
+In Joint, the final video memory before Exchange was identical with
+and without audio. With audio present, the following probes read the
+final video slot at different stages, then both adaptive output slots.
+These stage probes use FP32. The penalty is relative to the mean diagonal of the centered Gram
+matrix. Lower linear accuracy does not establish information loss.
+
+| Ridge penalty | Before Exchange | One round | Two rounds | Adaptive | Adaptive, both slots |
+|---|---:|---:|---:|---:|---:|
+| 0.001 | 65.50 | 55.56 | 54.27 | 53.40 | 54.84 |
+| 0.000001 | 71.11 | 55.49 | 54.30 | 53.57 | 54.27 |
+
+Separate nonlinear probes predict agreement from both final Joint
+slots with the model frozen. Each probe uses 256 hidden units, GELU,
+training-set standardization and 800 AdamW updates on 400 noise draws.
+Paired probes share initial weights and batches. Test accuracy on
+100 fresh noise draws measures what the probes can learn from each
+representation. These probes are absent from the model at inference.
+
+| Agreement probe | Seed 17 | Seed 29 | Seed 41 | Mean |
+|---|---:|---:|---:|---:|
+| Before Exchange | 77.17 | 79.94 | 70.92 | 76.01 |
+| After adaptive Exchange | 52.11 | 53.56 | 50.25 | 51.97 |
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
