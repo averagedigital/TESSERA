@@ -1,26 +1,28 @@
 # TESSERA Joint
 
-The pre-production baseline uses the continuous checkpoint with 7,691,499
-parameters and seed 17. Its SHA-256 digest is
-`f3479748f786241cf6c3d7aef8d67bcf1f9c67354e19a67c47cc9a36b229023b`.
-The [benchmark tables](../baseline/benchmarks.md#tessera-joint) distinguish
+The pre-production baseline is **Joint Recurrent**, seed 17. The complete
+checkpoint contains 8,716,012 unique parameters. Its SHA-256 digest is
+`428baedfae172083d4e1f7c683a86201809d9346dc30518e85eb4894fcd77102`.
+The [benchmark tables](../baseline/benchmarks.md#joint-recurrent) distinguish
 this checkpoint from the three-seed averages.
 
 One PyTorch checkpoint shares a Situation and Exchange core across
 five task families and four numerical operations. The task is selected by
 the caller. Each input sequence starts with empty state. The adaptive
 checkpoint uses a learned stopping rule after the first round and can run a
-second round. The fixed checkpoint always runs two rounds. Neither selects tasks automatically
-or generates free-form text.
+second round. The same projection of the current event enters Exchange
+for every task. Only the Exchange correction is added to local memory.
+A second GRU integrates the history of these interactions. The model
+does not select tasks automatically or generate free-form text.
 
 Install PyTorch from `requirements.txt` and supply the local
-`tessera-joint-continuous-1` checkpoint as `joint.pt`. Weights are excluded from Git.
+`tessera-joint-recurrent-1` file as `recurrent-17.pt`. Weights are excluded from Git.
 
 ```python
 import torch
 from loops.joint import Joint
 
-model = Joint.load("joint.pt")
+model = Joint.load("recurrent-17.pt")
 with torch.inference_mode():
     pair = model.tokens("", "I need a cheap hotel in the west.")
     indices = model.dialogue(pair)[0, 0].argmax(-1)
@@ -86,7 +88,33 @@ expects a spatial contact map, not a raw GelSight frame. For the benchmark
 maps, rotate the 24 × 24 grid of contact magnitudes by 90 degrees with
 `grid.rot90(1, (-2, -1))` before applying `normalize_digits`.
 
+## Extended readers
+
+```python
+joint, world, sensors, order, stats = Joint.load_extended("recurrent-17.pt")
+assert joint.core is world.core is sensors.core
+```
+
+Use this loader for the complete model. `Joint.load` exposes the task
+interface alone. Both loaders start on CPU. Keep the original file because
+`Joint.save` rejects extended models to avoid losing the auxiliary weights.
+
+- `sensors.encode(video, audio)` expects normalized GRID features with the
+  same shapes as speech inputs. Use the Joint reader's video and audio
+  means and scales before encoding. The output is shaped
+  `[batch, time, 2, 128]`. Pass it to `joint.core` for adaptive depth or
+  `sensors.rounds` for both fixed depths.
+- `world(x, kind, hidden=None)` accepts normalized features shaped
+  `[batch, time, 2, 256]` and an integer domain index per example
+  (0 GRID, 1 text, 2 PushT, 3 Candy). The optional boolean mask has shape
+  `[batch, time, 2]`. Domain embeddings belong to the input adapter.
+- `order` maps two flattened 128-dimensional slot states to one logit.
+
 ## Earlier checkpoints
+
+Joint Continuous (`tessera-joint-continuous-1`, 7,691,499 parameters)
+uses the same image arithmetic interface. Its seed 17 SHA-256 digest is
+`f3479748f786241cf6c3d7aef8d67bcf1f9c67354e19a67c47cc9a36b229023b`.
 
 `Joint.load` also accepts `tessera-joint-adaptive-1` and `tessera-joint-1`.
 Their `calculate(a, b)` inputs are batches of ten digit probabilities from

@@ -7,9 +7,67 @@ Training data and checkpoints are not bundled here.
 
 ## TESSERA Joint
 
+### Joint Recurrent
+
+[Joint Recurrent](../docs/joint.md) is the pre-production baseline.
+Pinned is seed 17. Recurrent, Continuous and Transformer are three-seed
+means. The Transformer here is the three-stage sequence control. Recurrent
+received additional training, so this is a system comparison with unequal
+budgets. The datasets have been reused during development.
+
+| Accuracy (%) | Pinned | Recurrent | Continuous | Transformer |
+| --- | ---: | ---: | ---: | ---: |
+| GRID | 80.50 | 81.87 | 79.63 | 77.43 |
+| GQA | 59.67 | 59.77 | 59.79 | 59.41 |
+| MultiWOZ | 65.10 | 64.72 | 61.76 | 58.96 |
+| MSC | 9.56 | 9.50 | 9.84 | 9.47 |
+| QMSum | 48.36 | 47.68 | 46.04 | 40.03 |
+| Five-task mean | 52.64 | 52.71 | 51.41 | 49.06 |
+| USPS, all four correct | 60.62 | 65.30 | 65.73 | 48.10 |
+| Mixed image and touch | 35.80 | 38.09 | 38.81 | 27.62 |
+
+Across seeds, each task and both arithmetic aggregates stayed within
+one point of Continuous or improved. The mean rose by 1.30 points. Individual
+operations can regress further. Image-to-touch subtraction lost 3.06
+points for seed 17. With the core frozen, adapting a copy of the visual encoder
+to touch on 500 matched objects gave 38.48% on 100 held-out objects, versus 18.76%
+with shuffled pairs and 28.43% with the visual encoder alone.
+
+The extra projection of the current observation feeds only the Exchange
+correction. Training used PCGrad and teacher replay for the projection
+and recurrent fusion. We retained two thirds of the learned update to
+these weights, then tuned the existing speech encoders and transcript
+layer on GRID. Validation speakers determined the stopping point for
+each seed. No teacher runs at inference.
+
+| Adaptive GRID ranking (%) | Current | Future | Recall |
+| --- | ---: | ---: | ---: |
+| Three-stage Joint | 53.64 | 52.57 | 58.88 |
+| Full update before speech tuning | 57.99 | 51.16 | 58.05 |
+| Two-thirds update before speech tuning | 56.37 | 51.80 | 58.40 |
+| Joint Recurrent | 56.43 | 51.78 | 58.27 |
+| Three-stage Transformer | 52.17 | 52.31 | 52.77 |
+
+These scores average both directions against same-speaker negatives
+using each system's own target embeddings. With targets fixed to the
+three-stage Joint, current ranking reached 56.48% with Recurrent, 53.74%
+with only the new sensors and 49.50% after resetting the core. On the
+controlled four-step delay task, disabling recurrent fusion reduced
+accuracy from 95.09% to 50.23%.
+
+Recurrent trailed the Transformer on future ranking for every seed.
+On 302 LRS3 clips its within-clip advantages over shuffled predictions
+were +0.75, −0.70 and +0.51 points for current, future and recall.
+On SO101, fitting a linear displacement readout on frozen features gave
+RMSE 4.67 versus 3.78 for Transformer, 3.96 with a reset Joint core and
+4.27 with raw inputs. SO101 used training-split normalization and the
+existing Candy input tag. The native one-step video predictor also
+trailed persistence (RMSE 0.892 versus 0.304). These results do not
+establish general transfer to unseen streams.
+
 ### Joint Continuous
 
-[Joint Continuous](../docs/joint.md) is the current pre-production baseline.
+Joint Continuous is the previous baseline.
 The pinned column gives seed 17. Other columns average seeds 17, 29 and 41.
 All results below are development comparisons on reused data, outside
 the [20-task evaluation](../docs/evaluation.md).
