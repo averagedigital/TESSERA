@@ -778,6 +778,64 @@ Scaled agreement by seed was 97.03%, 98.39% and
 the mean to 50.09%. The gain is specific to the controlled
 task. Accuracy drops on longer GRID delays and USPS arithmetic.
 
+### Arithmetic retention and transfer to recorded speech
+
+The history difference subtracts the output of the same communication
+GRU with empty memory from its output with prior memory. Only the
+difference enters the residual projection. It is zero on one-step
+inputs, including the arithmetic tasks. Recurrent state updates remain
+unchanged. No task identifier selects the correction.
+
+The projection fit uses least squares to retain the synthetic training
+correction and suppress corrections on training examples from USPS and
+GRID, including delays of four and eight steps. All other parameters
+stay frozen. The starting Joint is the model before the second GRU.
+Results average seeds 17, 29 and 41. The synthetic test uses 100 fresh
+noise draws. USPS requires all four outputs correct. Mixed averages the
+two image and touch orders over operations.
+
+| Model | Synthetic 4 | Synthetic 8 | USPS | Mixed | GRID 4 | GRID 8 | Five-task mean |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Starting Joint | 50.01 | 49.75 | 65.18 | 38.34 | 82.27 | 74.40 | 52.20 |
+| Scaled recurrent memory | 95.45 | 95.00 | 55.45 | 37.38 | 82.27 | 70.73 | 52.15 |
+| Projection fit | 95.39 | 94.76 | 63.78 | 38.24 | 82.23 | 70.87 | 52.20 |
+| History difference | 95.23 | 94.73 | 65.18 | 38.34 | 82.03 | 70.03 | 52.20 |
+| History difference with fit | 95.33 | 94.86 | 65.18 | 38.34 | 82.07 | 70.33 | 52.18 |
+
+For transfer, windows 0, 2 and 4 of a recording serve as the three
+states of the same cycle. Each pair uses video from one clip and
+audio from another clip by the same speaker. The test enumerates
+all 36 combinations of starting states and directions. The original
+sensors receive no window indices. These are constructed transitions
+on recorded inputs. All three datasets have been evaluated previously.
+
+| Direct cycle accuracy (%) | GRID | CREMA-D | RAVDESS |
+|---|---:|---:|---:|
+| Starting Joint | 49.97 | 49.54 | 49.59 |
+| Scaled recurrent memory | 49.89 | 49.45 | 49.72 |
+| Projection fit | 49.81 | 49.37 | 49.66 |
+| History difference | 49.88 | 49.62 | 49.73 |
+| History difference with fit | 49.90 | 49.41 | 49.68 |
+
+A separate diagnostic trains copies of the video and audio encoders
+for 800 updates on GRID training speakers. Window positions specify
+the target synthetic state centroids. This supplies a known mapping
+without exposing paired answers. The history-difference model with
+the fitted projection and its readout stay frozen. In single-channel
+controls, the other channel receives the exact synthetic centroid.
+Retention scores above use the original sensors.
+
+| Dataset | Both recorded | Carry disabled | Recorded video + ideal audio | Ideal video + recorded audio |
+|---|---:|---:|---:|---:|
+| GRID | 54.06 | 50.08 | 55.63 | 86.66 |
+| CREMA-D | 50.21 | 50.21 | 47.73 | 59.76 |
+| RAVDESS | 49.69 | 49.80 | 48.95 | 63.67 |
+
+Single-step arithmetic matches the starting model. Longer GRID delays
+still regress. The direct cycle test remains near chance. With both
+recorded channels, supervised sensor alignment did not reliably transfer
+the rule across datasets.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
