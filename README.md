@@ -27,6 +27,14 @@ bundles the encoders, Situation, Exchange, selective memory and parallel
 field decoder in one checkpoint per task. See the [dialogue and speech
 comparisons](baseline/benchmarks.md#integrated-streaming-model).
 
+## Forecasting beyond the training horizon
+
+**Trained on four steps, tested on sixteen.** On a simulated 2D motion
+benchmark, a fine-tuned TESSERA Joint model had **70% lower position error**
+at step 16 than a three-layer Transformer with absolute positions
+(0.1030 vs 0.3437). Both models received the future commands and no future
+observations. [See the horizon-by-horizon comparison and controls](baseline/benchmarks.md#temporal-extrapolation).
+
 ## Inside the core
 
 The [operator workspace](baseline/README.md#operator-workspace) separates

@@ -7,6 +7,36 @@ Training data and checkpoints are not bundled here.
 
 ## TESSERA Joint
 
+### Temporal extrapolation
+
+Both models trained to predict four steps of simulated 2D motion. At test
+time each received five frames and a sequence of commands. After the fifth
+frame, the observation channel stayed blank. The models predicted positions
+without feeding their predictions back as observations.
+
+Mean Euclidean position error in simulator coordinates, lower is better.
+The last column measures the reduction relative to the Transformer.
+
+| Forecast step | Joint | Transformer | Last position | Error reduction |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.0348 | 0.0379 | 0.1259 | 8% |
+| 4 | 0.0523 | 0.0543 | 0.3069 | 4% |
+| 8 | 0.0803 | 0.2418 | 0.3662 | 67% |
+| 16 | 0.1030 | 0.3437 | 0.3389 | 70% |
+
+The same 512 trajectories cover 127 held-out object identities. At step 16,
+predicting the origin gave 0.2352. The paired error difference (Transformer
+minus Joint) was 0.2408, with a 95% bootstrap interval of 0.2227 to 0.2589.
+At step 4 the interval included zero. We averaged three runs before
+resampling object identities 5,000 times.
+
+Each run used 800 updates of 48 episodes with supervision on position,
+displacement, action effect and a hidden response coefficient. The models
+started from different pretrained cores. The Joint forecasting path had
+781,449 parameters and the three-layer Transformer had 663,431 with absolute
+sinusoidal positions. These results apply to the fine-tuned models in this
+simulator. The pre-production checkpoint has separate weights.
+
 ### Joint Recurrent
 
 [Joint Recurrent v2](../docs/joint.md) is the pre-production baseline.
