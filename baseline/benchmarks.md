@@ -915,6 +915,84 @@ GRID cycle accuracy over embeddings by 1.02, 5.82, 2.63 percentage
 points in seed order. Accuracy stayed near chance on both external
 corpora. Speech exact match did not improve.
 
+### Self-supervised paired effects on GRID
+
+Fresh audio and video encoders train with the recurrent Joint core
+and its history correction at two fixed Exchange rounds. No pretrained
+weights are loaded. Each trained condition uses 600 AdamW steps of
+128 clips. The 3,997 training clips and 1,000 test clips have disjoint
+speakers. Results average seeds 17, 29 and 41.
+
+SSL0 uses random weights. SSL1 uses all training transcripts. SSL2
+matches pooled states of an exponential moving average teacher.
+SSL3 predicts teacher states at three consecutive masked windows
+out of six. SSL2–6 also drop one sensor on 30% of clips and penalize
+low feature variance. SSL4 adds adjacent state differences, SSL5 adds
+paired effects, and SSL6 adds both. Paired effects compare changes
+in the other slot now and one window later, using adjacent events
+from opposite sensors in a shared teacher context. The direction
+and magnitude losses use the full output of each round.
+
+Frozen ridge probes predict three words from all six windows.
+Columns give exact match (%) by fraction of probe labels. Mean
+weights fractions equally. Reset restores the initial core, retains
+trained sensors and refits the probe. Audio and video use separate
+probes. A→V applies the audio probe to video without refitting.
+
+| Joint | 1% | 5% | 10% | 100% | Mean | Reset | Audio | Video | A→V |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| SSL0 | 3.03 | 4.97 | 7.17 | 21.70 | 9.22 | 9.22 | 13.50 | 1.95 | 1.63 |
+| SSL1 | 54.23 | 54.57 | 55.10 | 57.03 | 55.23 | 37.13 | 59.98 | 1.94 | 1.77 |
+| SSL2 | 3.00 | 5.30 | 7.43 | 18.03 | 8.44 | 9.17 | 11.18 | 2.03 | 1.59 |
+| SSL3 | 3.13 | 5.63 | 7.50 | 19.20 | 8.87 | 10.44 | 12.97 | 2.21 | 1.62 |
+| SSL4 | 2.77 | 6.53 | 9.30 | 24.70 | 10.83 | 12.29 | 15.05 | 2.16 | 1.87 |
+| SSL5 | 3.67 | 7.77 | 12.27 | 31.20 | 13.73 | 13.95 | 18.16 | 3.25 | 1.58 |
+| SSL6 | 3.20 | 7.47 | 9.73 | 28.50 | 12.23 | 12.65 | 17.98 | 3.00 | 1.59 |
+| SSL5 separate context | 3.17 | 7.33 | 11.17 | 28.63 | 12.58 | 12.76 | 16.78 | 3.14 | 1.43 |
+| Separate context, reversed pair | 3.30 | 7.77 | 10.53 | 27.43 | 12.26 | 13.18 | 16.72 | 3.13 | 1.68 |
+| SSL5 frozen from start | 2.80 | 6.90 | 11.07 | 23.60 | 11.09 | 11.09 | 13.88 | 3.33 | 1.59 |
+
+The standard context retains the teacher event in the other slot,
+so the teacher can see a duplicate. The separate-context control
+rotates contexts across the batch. The reversed control additionally
+swaps the student's pair. The frozen control keeps the initial
+core fixed throughout SSL5 training. These are exploratory controls.
+
+The paired term improved mean exact match over SSL3 by 4.80, 4.25
+and 5.53 percentage points across seeds. Freezing the core from
+the start reduced accuracy, but resetting it after training and
+refitting the probe preserved the gain. The separate-context
+advantage over reversed pairs was only 0.32 points on average.
+These probes do not establish that the trained core is necessary
+at inference.
+
+| Mean audiovisual exact (%) | Core parameters | SSL3 | SSL4 | SSL5 | SSL6 |
+|---|---:|---:|---:|---:|---:|
+| Joint | 597,762 | 8.87 | 10.83 | 13.73 | 12.23 |
+| Transformer | 496,128 | 10.11 | 11.74 | 13.93 | 13.37 |
+| GRU | 789,504 | 3.58 | 6.16 | 11.43 | 10.64 |
+
+The controls match batches and updates. Transformer and GRU use
+only their final layer for the paired loss. Compute is not matched.
+
+| Joint diagnostics | Rank | Effect norm | Shuffled AV (%) | Gap R² | Order (%) |
+|---|---:|---:|---:|---:|---:|
+| SSL0 | 80.21 | 0.33 | 1.70 | -0.22 | 99.70 |
+| SSL1 | 7.93 | 2.53 | 1.67 | -0.06 | 98.83 |
+| SSL2 | 6.19 | 0.24 | 2.03 | -0.07 | 99.53 |
+| SSL3 | 11.26 | 0.35 | 1.80 | -0.08 | 99.78 |
+| SSL4 | 22.20 | 0.47 | 1.90 | -0.11 | 99.83 |
+| SSL5 | 27.13 | 0.29 | 2.43 | -0.14 | 99.88 |
+| SSL6 | 27.81 | 0.33 | 2.10 | -0.15 | 99.90 |
+
+Diagnostics use the full probe training split. Rank is the entropy
+effective rank of final states. Effect norm averages paired changes
+in the other slot. Shuffling reassigns audio within test speakers.
+Gap R² measures prediction of mean sensor features in the two hidden
+middle windows relative to the training mean. Order distinguishes
+original from reversed window order. Random features already nearly
+solve this last probe, so it provides little evidence of reasoning.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
