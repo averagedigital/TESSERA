@@ -191,3 +191,13 @@ def test_normalize_digit_maps():
     for bad in (x[:, :, :10], x * torch.inf, x[:0], x.long()):
         with pytest.raises(ValueError):
             normalize_digits(bad)
+
+
+def test_normalized_solid_regions_are_valid_arithmetic_inputs():
+    from loops.joint import normalize_digits
+
+    image = torch.zeros(1, 1, 16, 16)
+    image[:, :, :8, :8] = 1
+    operand = normalize_digits(image)
+    assert 0 <= operand.min() < operand.max() <= 1
+    assert continuous().eval().calculate_images(operand, operand).isfinite().all()

@@ -67,7 +67,7 @@ def normalize_digits(images):
     variance = (weights @ coords.square() - center.square()).sum(1)
     scale = variance.clamp_min(.01).sqrt() / .45
     pos = center[:, None] + grid(24) * scale[:, None, None]
-    return nn.functional.grid_sample(ink.view_as(images), pos.view(-1, 24, 24, 2), align_corners=True)
+    return nn.functional.grid_sample(ink.view_as(images), pos.view(-1, 24, 24, 2), align_corners=True).clamp(0, 1)
 
 
 def digit_encoder(d):
