@@ -714,6 +714,70 @@ representation. These probes are absent from the model at inference.
 | Before Exchange | 77.17 | 79.94 | 70.92 | 76.01 |
 | After adaptive Exchange | 52.11 | 53.56 | 50.25 | 51.97 |
 
+### Recurrent memory for exchanged signals
+
+A second GRU receives each normalized local state, the mean of the
+normalized slots and the normalized change produced by Exchange.
+A zero-initialized projection adds its output to the adaptive readout.
+The original slot memories remain separate. Both experimental variants
+have 8,699,628 parameters. One resets the second GRU at each step.
+The other carries its state across steps.
+
+Both start from the same two-source Joint weights and use the same
+800 updates, tasks and data schedule as direct agreement training.
+All four models are scored on the same 100 new noise draws and 36
+transition combinations per draw. Values are percentages averaged over
+three seeds. The first two columns give delays in blank steps.
+The higher-noise condition randomizes half the blocks at delay four.
+
+| Model | 4 steps | 8 steps | Higher noise | GRID order | Five-task mean |
+|---|---:|---:|---:|---:|
+| Joint | 49.98 | 50.32 | 49.79 | 82.27 | 52.23 |
+| Transformer | 50.05 | 49.99 | 49.98 | 54.80 | 49.61 |
+| Joint with reset | 49.95 | 50.11 | 49.79 | 82.33 | 52.25 |
+| Joint with carry | 50.15 | 49.80 | 49.73 | 82.20 | 52.24 |
+
+Nonlinear probes trained as above on frozen features give the
+following agreement accuracy. The output column includes the new
+projection. The probes are used only for evaluation.
+
+| Joint variant | Before Exchange | After Exchange | Second GRU | Output |
+|---|---:|---:|---:|---:|
+| Reset | 75.94 | 52.31 | 56.33 | 52.12 |
+| Carry | 76.06 | 52.01 | 68.49 | 51.96 |
+
+A separate experiment freezes the directly trained Joint, including
+its original linear readout. Only the second GRU and its projection
+train. The 800-update condition uses 400 training noise draws. The
+3,200-update condition uses 1,600 draws and adds a squared penalty
+on changes to the outputs for original and delayed GRID training
+inputs. Both use AdamW at 0.001. Duration, data volume and the penalty
+change together. These conditions have no matched Transformer run.
+
+| Frozen Joint, fresh noise | Reset | Carry | Carry disabled at evaluation |
+|---|---:|---:|---:|
+| 800 updates | 52.07 | 68.51 | 50.05 |
+| 3,200 updates with GRID replay | 62.94 | 96.56 | 49.96 |
+
+For the longer carry run, a single multiplier on the projection
+is shared by all tasks and seeds. Validation on 200 fresh noise draws
+selected 0.125, the smallest tested multiplier reaching 90% on every
+seed. The following FP32 results use another 100 draws. The previous
+tasks reuse their established test sets. USPS requires all four
+arithmetic outputs to be correct.
+
+| Model | 4 steps | 8 steps | Higher noise | GRID 4 | GRID 8 | Five-task mean | USPS all four |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Starting Joint | 50.08 | 50.03 | 50.08 | 82.27 | 74.40 | 52.20 | 65.18 |
+| Reset | 62.67 | 50.03 | 52.69 | 81.83 | 57.20 | 50.97 | 0.08 |
+| Carry | 95.61 | 95.06 | 69.44 | 80.03 | 57.33 | 51.33 | 5.83 |
+| Carry, scaled | 95.53 | 94.77 | 68.81 | 82.27 | 70.73 | 52.15 | 55.45 |
+
+Scaled agreement by seed was 97.03%, 98.39% and
+91.17%. Disabling recurrent carry at evaluation reduced
+the mean to 50.09%. The gain is specific to the controlled
+task. Accuracy drops on longer GRID delays and USPS arithmetic.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
