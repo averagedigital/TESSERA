@@ -249,6 +249,98 @@ additional ones. Only 15 of 18 exceeded 80%, with a minimum of 0.17%.
 This sensitivity to calibration and the chance-level LRS3 results
 limit the evidence for transfer without shared observations.
 
+### Learning transitions in independent streams
+
+**Natural recordings.** On the same LRS3 split, training uses 100 video
+clips and 100 different audio clips. The GRID encoders stay frozen.
+Situation receives each event and an empty query slot. Its query output
+ranks the next window against the one after it by cosine similarity.
+Training uses both playback directions, 160 AdamW updates and no
+transcripts. Evaluation averages four prefixes per direction on 102 held
+clips. Math checks all four answers on 360 mixed image and touch pairs
+in both input orders.
+
+| Trainable weights | Video (%) | Audio (%) | Math (%) |
+| --- | ---: | ---: | ---: |
+| Original Joint Recurrent | 50.49 | 49.55 | 18.94 |
+| Full recurrent core | 52.82 | 56.74 | 1.53 |
+| Writeback GRU and projection only | 53.31 | 56.00 | 18.94 |
+| Writeback only, shuffled time | 50.94 | 49.22 | 18.94 |
+
+Writeback training preserved every rounded arithmetic answer in this
+check. The writeback correction vanishes on a single step up to
+floating-point error. Training on video alone changed audio by −0.16
+percentage points and training on audio alone changed video by +0.04.
+
+The proximity scores include positional information. With writeback
+training, substituting a different clip at the same position still gave
+51.40% video and 55.11% audio. A separate fit used the same two middle
+candidates with opposite targets for forward and reverse prefixes. It
+subtracted a different clip's query at the same position in training
+and averaged over all 101 other clips at evaluation. Scores were
+50.51% video and 49.95% audio, with video-to-audio at 48.47% and
+audio-to-video at 49.35%. Chance is 50%.
+
+**Controlled recall.** A separate seed-17 experiment presents two
+transitions, a silent interval and a noisy repeat of either cue.
+The model predicts the next eight-dimensional observation. Each
+synthetic sensor has its own bank of 64 random vectors. All banks
+share the same distribution. Training the whole recurrent core with
+a linear input and a single-slot output by squared error gave 49.98%
+when selecting the closer of two successors. The output approximated
+their average.
+
+A follow-up froze that input and core and trained a two-hidden-layer
+decoder on future observations from 64 new banks. It received no
+branch labels. The original-core control uses the same learned input
+and its own identically trained decoder. Test scores use 16 further
+banks, each with 128 histories and both queries.
+
+| Frozen core and decoder inputs | One silent step (%) | Four silent steps (%) |
+| --- | ---: | ---: |
+| Original, second slot | 82.47 | 54.69 |
+| Original, both slots | 97.00 | 54.27 |
+| Updated, second slot | 50.10 | 50.20 |
+| Updated, both slots | 99.80 | 50.98 |
+
+At one step, updating the core added 2.81 points with both slots
+(paired 95% interval +2.34 to +3.32 over banks). This missed the
+10-point target. Shuffling histories reduced 99.80% to 49.71%.
+
+In controlled repeats built from LRS3 windows, cues came from one
+modality and successors from the other. Each modality used a separate
+random projection to eight dimensions. The two-slot model scored
+99.59% versus 96.49% with the original core, averaging both directions
+and three projections. Replacing only the repeated cue with its
+synchronized counterpart in the other modality gave 49.92%.
+This tests recall of demonstrated links at fixed timing.
+
+**Variable delays.** In another fit, decoder training cycled through
+one, two and five silent steps across 65,536 sequences from 32,768
+histories. Tests used 16 fresh synthetic banks. The fixed-delay decoder
+was evaluated again on these same banks. All rows use both slots.
+
+| Frozen core and decoder training | 1 step (%) | 4 steps (%) | 8 steps (%) |
+| --- | ---: | ---: | ---: |
+| Updated, fixed delay | 99.83 | 51.71 | 49.71 |
+| Random, variable delay | 97.34 | 93.63 | 63.18 |
+| Original, variable delay | 93.75 | 89.92 | 67.07 |
+| Updated, variable delay | 99.32 | 99.44 | 92.99 |
+
+At four steps the gain over the original core was 9.52 points and
+over the random core 5.81, below the 10-point criterion. At eight
+steps it was 25.93 points (95% interval +24.71 to +27.12) and 29.81
+(+28.81 to +30.86), respectively. These intervals condition on a
+single set of learned weights. The random core also used the learned
+input map and a separately fitted decoder.
+
+On controlled mixed LRS3 repeats with four silent steps the variable
+decoder scored 98.86% versus 89.38% with the original core. An
+exploratory eight-step check gave 91.99% versus 65.77% with the
+original and 62.01% with the random core. This advantage concerns
+delayed recall of explicit examples. Natural cross-modal prediction
+remains unconfirmed.
+
 ### Limits of delayed transfer
 
 On 151 pairs of LRS3 recordings, seed 17 scored 49.67% on agreement
