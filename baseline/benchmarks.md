@@ -65,6 +65,80 @@ existing Candy input tag. The native one-step video predictor also
 trailed persistence (RMSE 0.892 versus 0.304). These results do not
 establish general transfer to unseen streams.
 
+### Transfer with a frozen core
+
+The task is to get all four rounded arithmetic answers right for the same
+two operands. Percentages average seeds 17, 29 and 41. Each row equally
+weights the 36 ordered digit combinations with absolute gaps 1, 4 or 7
+withheld from arithmetic training. Mixed rows average the two sensor
+orders. The core, operation embeddings and output head stay frozen.
+
+The adapted columns use the same training protocol for Joint Recurrent
+and the three-stage Transformer. A copy of the visual encoder learns to
+reproduce the original clean embedding of each USPS training image
+without evaluation samples, labels or arithmetic targets. Distortions
+vary stroke width, contrast, resolution and affine geometry. Training uses
+1,600 AdamW updates with clean and distorted views of 128 images per
+step, cosine decay from 0.0003 and frozen
+batch normalization statistics. The original training budgets differ.
+
+| All four correct (%) | Pairs | Joint | Adapted Joint | Transformer | Adapted Transformer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| USPS | 5,292 | 65.30 | 66.92 | 48.10 | 48.53 |
+| MNIST | 3,996 | 42.23 | 56.40 | 20.35 | 31.77 |
+| Optdigits, training split held out | 1,692 | 20.78 | 28.41 | 7.82 | 13.93 |
+| Optdigits, test split | 756 | 18.61 | 26.50 | 8.07 | 12.87 |
+| Mesh projection and touch | 360 | 18.94 | 21.53 | 5.79 | 6.57 |
+| Semeion and touch | 57,330 | 10.30 | 12.19 | 3.40 | 3.97 |
+| Pen and touch | 126,210 | 10.23 | 11.38 | 3.63 | 3.84 |
+| Pen and Semeion | 1,368 | 8.65 | 11.88 | 3.80 | 5.38 |
+
+Both [Optdigits](https://doi.org/10.24432/C50P49) splits were used only
+for evaluation. The test split had been evaluated in earlier work.
+On the other split Joint improved by 7.62 percentage points (paired 95%
+interval +6.46 to +8.85) and Transformer by 6.11 (+5.08 to +7.13).
+These intervals resample pairs within digit combinations after averaging
+seeds, without writer clustering. MNIST, Optdigits and pen with
+[Semeion](https://doi.org/10.24432/C5SC8V) use disjoint operands within
+each row. USPS and the three touch rows reuse inputs. All touch tests use
+the same 100 held objects and a previously adapted tactile encoder.
+
+For the pen rows, a separate point encoder learned to predict a grayscale
+map from 7,494 random synthetic curves. It applies the same network with two
+hidden layers to each coordinate and pools by pixelwise maximum. It
+never sees a real digit in training. The frozen visual path processes
+the map from 32 sampled points of a [PenDigits](https://doi.org/10.24432/C5MG6K)
+trace. This supplies a common spatial frame. No digit classifier,
+arithmetic rule or test-time teacher is involved.
+
+With the original Joint, directly rendering the pen trace gave 12.48%
+against touch and 10.90% against Semeion, ahead of the learned point
+encoder. On pen with Semeion, permuting the pen or image inputs separately
+reduced 8.65% to 2.07% or 1.39%. A fresh core with the trained head
+scored 0%. The preceding three-stage Joint scored 8.54%, so this test
+does not isolate a benefit from the new recurrent update.
+
+### Limits of delayed transfer
+
+On 151 pairs of LRS3 recordings, seed 17 scored 49.67% on agreement
+between the chronological directions of two windows after four blank
+steps with balanced preprocessing. Transformer scored 50.17%. Ordinary
+normalization gave 52.65% and 49.34%. The Joint control on artificial phase
+codes reached 95.83%. Natural windows do not supply a known common phase.
+
+A second test compares turns from two independent trajectories. Each
+sensor receives one unit displacement at a time. An affine map calibrated
+on three known directions aligns each sensor with the synthetic phase
+embeddings. On 2,102 constructed PenDigits and PushT pairs with four
+order variants, Joint reached 53.29% per variant versus 50.00% for
+Transformer. Joint solved all four variants for 1.93% of the pairs.
+The median smaller turn was 4 degrees. Joint reached 70.93% on uniform
+random directions. Fitting the maps for agreement under random rotations
+without turn labels scored 53.22% on real pairs. Supervised fitting on
+synthetic turns reached 57.20%. The unsupervised result missed the 55%
+threshold across seeds. General transfer of temporal computation remains
+unconfirmed.
+
 ### Joint Continuous
 
 Joint Continuous is the previous baseline.
