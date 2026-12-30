@@ -1,10 +1,49 @@
 # TESSERA Joint
 
-The pre-production baseline is **Joint Recurrent v2** (E98), seed 17. The complete
-checkpoint contains 8,961,716 unique parameters. Its SHA-256 digest is
-`1a04eba03c3a632a46645db474dcfaf4ef826e0bde3eba0a9218b997a12c540f`.
-The [benchmark tables](../baseline/benchmarks.md#joint-recurrent) distinguish
-this checkpoint from the three-seed averages.
+## Baseline 0.0.1
+
+[Weights and model card](https://huggingface.co/average23/TESSERA/tree/v0.0.1) · [Benchmark](../README.md#joint-001-vs-transformer)
+
+The release pins one seed-17 checkpoint with 9,145,532 unique parameters.
+The SHA-256 digest of `tessera-0.0.1.pt` is
+`e6b1690de322c477c15f36454d086384e875ad8221297cbb6d50a33c67b77a77`.
+Use Python 3.12 and PyTorch 2.9.1. From the repository root run
+
+```sh
+python -m pip install -r requirements.txt
+curl -fL https://huggingface.co/average23/TESSERA/resolve/v0.0.1/tessera-0.0.1.pt -o tessera-0.0.1.pt
+```
+
+`Joint.load_baseline` checks the digest before loading on CPU. All modules
+start in evaluation mode with gradients disabled. The six returned objects
+are Joint, World, audiovisual sensors, the order head, statistics and Forecast.
+The training teacher is absent. The released vocabulary reserves 1,701 IDs
+previously keyed by strings with ten or more consecutive digits. Those
+strings map to unknown tokens in raw text. Indexed inputs and all learned
+tensors are unchanged.
+
+### Recurrent computation
+
+Each slot has width 128. Situation combines the current and previous inputs,
+a learned concept representation and a GRU state. At time t, let h denote
+local memory, x the current event and z the previous fusion state. The first
+event omits the feedback term.
+
+```text
+source = h + (route(x) + feedback(layer_norm(z)))
+first  = Exchange.step(source, source, 0)
+early  = h + scale * (first - source)
+halt   = linear(mean_slots(early)) >= 0
+late   = h + scale * (Exchange.step(source, first, 1) - source)
+```
+
+Only continuing examples compute the second round. The fusion GRU receives
+normalized memory, its slot mean and the normalized Exchange correction.
+Its projected difference from the same GRU with empty history updates the
+output. Its persistent state supplies feedback on the next event. The
+feedback matrix was fitted on training states with a rank-six correction.
+Inference uses the same matrix across tasks. `core.update` advances the
+stream and `core.read` can preview a round without changing the state.
 
 One PyTorch checkpoint shares a Situation and Exchange core across
 five task families, four numerical operations and controlled recall. The task is selected by
@@ -15,20 +54,28 @@ for every task. Only the Exchange correction is added to local memory.
 A second GRU integrates the history of these interactions. The model
 does not select tasks automatically or generate free-form text.
 
-Install PyTorch from `requirements.txt` and supply the local
-`tessera-joint-recurrent-2` file as `recurrent-v2-17.pt`. Weights are excluded from Git.
+### Usage
 
 ```python
 import torch
 from loops.joint import Joint
 
-model = Joint.load("recurrent-v2-17.pt")
-with torch.inference_mode():
-    pair = model.tokens("", "I need a cheap hotel in the west.")
-    indices = model.dialogue(pair)[0, 0].argmax(-1)
-    for field, mapping, index in zip(model.fields, model.values, indices):
-        print(field, {i: word for word, i in mapping.items()}[int(index)])
+model, world, sensors, order, stats, forecast = Joint.load_baseline("tessera-0.0.1.pt")
+assert model.core is world.core is sensors.core is forecast.core
+pair = model.tokens("", "I need a cheap hotel in the west.")
+indices = model.dialogue(pair)[0, 0].argmax(-1)
+for field, mapping, index in zip(model.fields, model.values, indices):
+    print(field, {i: word for word, i in mapping.items()}[int(index)])
 ```
+
+- `forecast(x)` accepts float32 maps shaped [batch, 4 + horizon, 2, 256].
+  The first slot contains five flattened 16×16 observations followed by
+  zeros. The second holds known command maps. The first prediction follows
+  observation five. The output [batch, horizon, 4] gives x, y and changes
+  in both coordinates. The motion encoder has separate weights from World.
+- `forecast.relation(pairs)` takes finite sensor features [batch, 2, 128].
+  Compare scores for the same first item. Higher means a closer match.
+  Scores are uncalibrated. The readout uses the first slot after Exchange.
 
 All inputs must use the model device. Floating inputs use float32 by default.
 
@@ -125,13 +172,11 @@ these episodes does not establish natural sequence forecasting.
 ## Extended readers
 
 ```python
-joint, world, sensors, order, stats = Joint.load_extended("recurrent-v2-17.pt")
-assert joint.core is world.core is sensors.core
+joint, world, sensors, order, stats, forecast = Joint.load_baseline("tessera-0.0.1.pt")
+assert joint.core is world.core is sensors.core is forecast.core
 ```
 
-Use this loader for the complete model. `Joint.load` exposes the task
-interface alone. Both loaders start on CPU. Keep the original file because
-`Joint.save` rejects extended models to avoid losing the auxiliary weights.
+Keep the original file. `Joint.save` rejects extended models to avoid losing auxiliary weights.
 
 - `sensors.encode(video, audio)` expects normalized GRID features with the
   same shapes as speech inputs. Use the Joint reader's video and audio
@@ -145,6 +190,12 @@ interface alone. Both loaders start on CPU. Keep the original file because
 - `order` maps two flattened 128-dimensional slot states to one logit.
 
 ## Earlier checkpoints
+
+Joint Recurrent v2 (8,961,716 parameters) remains available through
+`Joint.load_extended("recurrent-v2-17.pt")` for the five-element bundle or
+`Joint.load` for the Joint interface. Its seed 17 SHA-256 digest is
+`1a04eba03c3a632a46645db474dcfaf4ef826e0bde3eba0a9218b997a12c540f`.
+See [earlier benchmarks](../baseline/benchmarks.md#joint-recurrent).
 
 Joint Recurrent v1 (`tessera-joint-recurrent-1`, 8,716,012 parameters)
 loads through either loader. It lacks the observation reader.

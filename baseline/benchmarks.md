@@ -59,7 +59,8 @@ Both tests change the dynamics and timing relative to training.
 
 ### Joint Recurrent
 
-[Joint Recurrent v2](../docs/joint.md) is the pre-production baseline.
+For the current [Joint 0.0.1 comparison](../README.md#joint-001-vs-transformer), see the README.
+The table below covers [Joint Recurrent v2](../docs/joint.md#earlier-checkpoints).
 The distributed seed-17 checkpoint has one shared recurrent core. It
 keeps the original speech, dialogue, meeting, question answering and
 world readers. It incorporates the adapted visual arithmetic encoder,
