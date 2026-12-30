@@ -107,3 +107,64 @@ def test_world_validates_inputs_before_encoding():
     for bad in (hidden[:1], hidden[:, :, :1], hidden[:, 0], hidden.float(), hidden.to("meta")):
         with pytest.raises(ValueError, match="hidden"):
             world(x, kind, bad)
+
+
+def test_observation_checkpoint_and_shared_recall(tmp_path):
+    from loops.recurrent import ObservationReader
+    data = checkpoint(tmp_path)
+    path = tmp_path / "model.pt"
+    torch.save(data, path)
+    original = Joint.load(path)
+    events = torch.randn(3, 6, 2, 8)
+    with pytest.raises(ValueError, match="observation"):
+        original.recall(events)
+
+    reader = ObservationReader(16)
+    reader.mean.normal_()
+    reader.scale.uniform_(0.5, 2)
+    data.update(format="tessera-joint-recurrent-2", observations=reader.state_dict())
+    torch.save(data, path)
+    model, world, av, _, _ = Joint.load_extended(path)
+    assert model.core is world.core is av.core
+    assert sum(isinstance(m, RecurrentSituation) for m in model.modules()) == 1
+    slots = world.core(reader.input(events))[:, -1]
+    expected = reader.decoder(((slots - reader.mean) * reader.scale).flatten(1))
+    torch.testing.assert_close(model.recall(events), expected)
+    torch.testing.assert_close(Joint.load(path).recall(events), expected)
+    points = torch.rand(3, 32, 2) * 2 - 1
+    image = model.observations.pen_image(points)
+    assert image.shape == (3, 1, 24, 24) and 0 <= image.min() < image.max() <= 1
+    torch.testing.assert_close(model.calculate_images(image, image), original.calculate_images(image, image))
+    for sensor in ("touch", "image"):
+        z = model.observations.encode(image, sensor)
+        torch.testing.assert_close(z.norm(dim=-1), torch.ones(3))
+        torch.testing.assert_close(z, reader.encode(image, sensor))
+    for bad in (events[:, :0], events[..., :7], events.double(), events * float("nan")):
+        with pytest.raises(ValueError):
+            model.recall(bad)
+    with pytest.raises(ValueError):
+        model.observations.encode(image, "other")
+    with pytest.raises(ValueError):
+        model.observations.encode(image + 2, "touch")
+    with pytest.raises(ValueError):
+        model.observations.pen_image(points[:, :0])
+    del data["observations"]["input.weight"]
+    torch.save(data, path)
+    with pytest.raises(RuntimeError, match="input.weight"):
+        Joint.load(path)
+
+
+@pytest.mark.parametrize("defect", ["wrong_version", "missing", "nonfinite"])
+def test_observation_checkpoint_rejects_bad_payload(tmp_path, defect):
+    from loops.recurrent import ObservationReader
+    data = checkpoint(tmp_path)
+    if defect != "wrong_version":
+        data["format"] = "tessera-joint-recurrent-2"
+    if defect != "missing":
+        data["observations"] = ObservationReader(16).state_dict()
+    if defect == "nonfinite":
+        data["observations"]["scale"][0, 0] = float("nan")
+    path = tmp_path / "invalid.pt"
+    torch.save(data, path)
+    with pytest.raises(ValueError, match="observation"):
+        Joint.load(path)

@@ -7,8 +7,11 @@ from torch import nn
 from baseline.retrieval import MeetingMemory
 from baseline.stream import Stream
 from loops.multimodal import Multimodal
-from loops.recurrent import RecurrentSituation, Sensors, World
+from loops.recurrent import ObservationReader, RecurrentSituation, Sensors, World
 from loops.situation import Situation
+
+
+RECURRENT_FORMATS = ("tessera-joint-recurrent-1", "tessera-joint-recurrent-2")
 
 
 class AdaptiveSituation(Situation):
@@ -212,6 +215,12 @@ class Joint(nn.Module):
                 raise ValueError("expected matching [batch, 1, 24, 24] sensor maps in [0, 1]")
         return self._reader.math(self.core, a, b, sensors)
 
+    def recall(self, events):
+        """Predict the next observation from a two-slot demonstration sequence."""
+        if not hasattr(self, "observations"):
+            raise ValueError("checkpoint has no observation reader")
+        return self.observations(self.core, events)
+
     def save(self, path):
         if isinstance(self.core, RecurrentSituation):
             raise ValueError("Joint.save cannot preserve extended checkpoint readers")
@@ -226,7 +235,7 @@ class Joint(nn.Module):
     @classmethod
     def load(cls, path):
         data = torch.load(path, map_location="cpu", weights_only=True)
-        if data.get("format") == "tessera-joint-recurrent-1":
+        if data.get("format") in RECURRENT_FORMATS:
             return cls._extended(data)[0]
         return cls._restore(data)
 
@@ -237,7 +246,7 @@ class Joint(nn.Module):
 
     @classmethod
     def _extended(cls, data):
-        if (data.get("format") != "tessera-joint-recurrent-1"
+        if (data.get("format") not in RECURRENT_FORMATS
                 or data["joint"].get("format") != "tessera-joint-continuous-1"):
             raise ValueError("expected an extended joint checkpoint format")
         model = cls._restore(data["joint"])
@@ -248,6 +257,14 @@ class Joint(nn.Module):
             raise ValueError("invalid fusion weights")
         core.load_state_dict({**base, **data["fusion"]})
         model._reader.stream.dialogue.core = core
+        with_observations = data["format"] == "tessera-joint-recurrent-2"
+        if with_observations != ("observations" in data):
+            raise ValueError("observation weights do not match checkpoint version")
+        if with_observations:
+            model.observations = ObservationReader(d)
+            model.observations.load_state_dict(data["observations"])
+            if not all(t.isfinite().all() for t in model.observations.state_dict().values()):
+                raise ValueError("nonfinite observation weights")
         world = World(core)
         if set(data["world"]) != {k for k in world.state_dict() if not k.startswith("core.")}:
             raise ValueError("invalid world weights")

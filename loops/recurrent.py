@@ -120,3 +120,54 @@ class Sensors(nn.Module):
         """Return the two fixed-depth sequences, including recurrent fusion in both."""
         return tuple(self.core.sequence(x, lambda h, _: h.new_full((len(h),), early, dtype=torch.bool))[0]
                      for early in (True, False))
+
+
+class ObservationReader(nn.Module):
+    """Observation adapters and two-slot readout. Joint supplies the shared core."""
+
+    def __init__(self, d):
+        super().__init__()
+        self.input = nn.Linear(8, d, bias=False)
+        self.register_buffer("mean", torch.zeros(2, d))
+        self.register_buffer("scale", torch.ones(2, d))
+        self.decoder = nn.Sequential(
+            nn.Linear(2 * d, 256), nn.GELU(), nn.Linear(256, 256), nn.GELU(), nn.Linear(256, 8)
+        )
+        self.sensors = nn.ModuleDict({
+            name: nn.Sequential(
+                nn.Unflatten(1, (1, 24, 24)), nn.Conv2d(1, 12, 5, 2, 2), nn.GroupNorm(3, 12), nn.GELU(),
+                nn.Conv2d(12, 24, 3, 2, 1), nn.GroupNorm(4, 24), nn.GELU(), nn.Flatten(), nn.Linear(864, 8),
+            ) for name in ("touch", "image")
+        })
+        self.pen = nn.Sequential(
+            nn.Linear(2, 128), nn.GELU(), nn.Linear(128, 128), nn.GELU(), nn.Linear(128, 576)
+        )
+
+    def _valid(self, x):
+        return (x.numel() > 0 and x.device == self.mean.device and x.dtype == self.mean.dtype
+                and torch.isfinite(x).all())
+
+    def encode(self, maps, sensor):
+        """Encode normalized contact maps or projected silhouettes for recall."""
+        if sensor not in self.sensors:
+            raise ValueError("expected touch or image")
+        if (maps.shape[1:] != (1, 24, 24) or not self._valid(maps)
+                or (maps < 0).any() or (maps > 1).any()):
+            raise ValueError("expected normalized maps [batch, 1, 24, 24] in [0, 1]")
+        return nn.functional.normalize(self.sensors[sensor](maps.flatten(1)), dim=-1)
+
+    def pen_image(self, points):
+        """Project 32 normalized points per trace into arithmetic input maps."""
+        from loops.joint import normalize_digits
+
+        if (points.shape[1:] != (32, 2) or not self._valid(points)
+                or points.dtype != torch.float32 or (points.abs() > 1).any()):
+            raise ValueError("expected float32 points [batch, 32, 2] in [-1, 1]")
+        ink = self.pen(points).amax(1).reshape(-1, 1, 24, 24).sigmoid()
+        return normalize_digits(ink)
+
+    def forward(self, core, events):
+        if events.ndim != 4 or events.shape[2:] != (2, 8) or not self._valid(events):
+            raise ValueError("expected finite observations [batch, time, 2, 8]")
+        slots = core(self.input(events))[:, -1]
+        return self.decoder(((slots - self.mean) * self.scale).flatten(1))
