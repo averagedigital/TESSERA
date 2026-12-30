@@ -179,3 +179,53 @@ for ambiguous and negative input. This does not resolve general negation.
 `reply FIELD` predicts four positions in parallel using a learned agreement
 and copy plan. The field name and the value read from memory are the only
 copy sources. It cannot generate unrestricted sentences.
+
+## Beta next-clip forecasting
+
+Beta predicts the next clip's visual and acoustic statistics and hashed word
+counts. Video, waveform and transcript encoders train jointly. Four latent
+slots persist across a video. A gated write carries Exchange results into
+the next observation. The paired Transformer uses causal attention across
+all slots up to the current clip.
+
+Use Python 3.12, PyTorch, NumPy and PyAV. The MOSI media archive and
+annotation CSV must match the hashes in [beta_raw.py](../loops/beta_raw.py).
+Keep the original video split. For new output paths run
+
+```sh
+OMP_NUM_THREADS=1 python -c 'from loops.beta_data import prepare; prepare("mosi.zip","mosi.csv","targets.pt")'
+OMP_NUM_THREADS=1 python -c 'from loops.beta_raw import prepare_raw; prepare_raw("mosi.zip","mosi.csv","targets.pt","raw.pt")'
+python -m loops.beta_train raw.pt targets.pt forecasts
+python -m loops.beta_train raw.pt targets.pt measured --observations
+```
+
+Training requires CUDA. Each directory receives separate checkpoints and
+scores for both architectures. Lower mean squared error is better. The
+three channels have equal weight after training-set normalization. The
+optional measured condition also needs descriptors of every completed
+clip during inference. It mixes the neural prediction, current observation,
+running mean and training mean. Compare these conditions separately.
+
+```python
+import torch
+from loops.beta import Beta
+
+ck = torch.load("measured/beta-17.pt", map_location="cpu", weights_only=True)
+model = Beta(transformer=ck["transformer"], observations=ck["observations"])
+model.load_state_dict(ck["state"])
+model.eval()
+state = None
+# Each item is a batch of completed clips with matching stream order.
+for video, audio, text, current in clips:
+    observed = (current - ck["mean"]) / ck["scale"]
+    forecast, state, rounds = model.step(video, audio, text, state, observed=observed)
+    forecast = forecast * ck["scale"] + ck["mean"]
+```
+
+Reset state between videos. Supply eight 24×24 grayscale frames (uint8),
+16,000 sampled mono PCM values (int16) and 48 token IDs (int64) per clip.
+The measurement concatenates 128 visual, 128 acoustic and 512 text features
+in that order. Omit `observed` for raw-only weights. The default uses two
+rounds. Set `cutoff` in [0, 1] to enable learned stopping. Streaming is
+available on the recurrent model. These forecasts do not reconstruct media
+or generate sentences.
