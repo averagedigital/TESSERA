@@ -37,6 +37,26 @@ started from different pretrained cores. The Joint forecasting path had
 sinusoidal positions. These results apply to the fine-tuned models in this
 simulator. The pre-production checkpoint has separate weights.
 
+#### Transfer to recorded motion
+
+The same six trained models received five measured positions rendered as
+Gaussian points on the training grid. We used no target-domain fitting.
+The table gives mean endpoint error 16 steps after the last observation.
+Constant velocity extends the displacement between the last two observations.
+
+| Recordings | Joint | Transformer | Last position | Constant velocity |
+| --- | ---: | ---: | ---: | ---: |
+| Robot pushes, 400 ms (mm) | 7.08 | 4.72 | 3.89 | 1.88 |
+| Football, 640 ms (m) | 29.86 | 26.07 | 7.52 | 0.74 |
+
+The [MIT MCube pushing dataset](https://mcube.mit.edu/push-dataset/)
+subset covers 1,676 straight pushes of one rectangular object on plywood.
+The models received the nominal push direction. The football test uses
+1,650 non-overlapping pass and shot windows from two matches provided by
+[Metrica Sports](https://github.com/metrica-sports/sample-data/tree/e706dd506b360d69d9d123d5b8026e7294b13996).
+No future commands were available for the ball, so that channel was zero.
+Both tests change the dynamics and timing relative to training.
+
 ### Joint Recurrent
 
 [Joint Recurrent v2](../docs/joint.md) is the pre-production baseline.
