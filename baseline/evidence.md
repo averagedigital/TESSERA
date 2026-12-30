@@ -149,3 +149,35 @@ reader design. At eight steps both fixed MLPs and full TESSERA reached
   The timing difference alone does not explain the improvement.
 - **−** Shifting the source vocabulary without retraining reduced the full
   model to 0.39%. Test remapping separately from changes in graph topology.
+
+## Branching and external QA
+
+[Branching routes](../loops/README.md#branching-route-sets) use 512
+streams per seed at depth eight. Exact endpoint sets for fixed versus
+dynamic slots were 100% vs 100% on S6 and 98.05% vs 96.81% on S7.
+S7 used 1.13 dynamic slots on average. Selective S9 reads used 2.67
+requests per step versus 8.78 for all hidden rows at the same 96.74%
+dynamic accuracy. S10 reached 89.00% with the frozen multimodal reader
+and 96.16% with the true starting group. The adapter supplies the alias
+join and training includes intermediate set labels.
+
+[MuSiQue-Ans](../loops/README.md#extractive-multi-hop-qa) uses only
+question text and supplied contexts at inference. The scratch models
+share a pooled word encoder and span head. One epoch uses 19,874 matched
+training rows. Scores average three seeds on all 2,417 development rows.
+
+| Reader | Exact match (%) | Token F1 (%) | Shuffled question F1 (%) |
+| --- | ---: | ---: | ---: |
+| MLP | 0.54 | 2.41 | 2.05 |
+| Paragraph Transformer | 0.62 | 2.54 | 2.27 |
+| Adaptive TESSERA | 0.48 | 2.46 | 2.25 |
+| Fixed slots | 0.47 | 2.40 | 2.16 |
+| One round | 0.43 | 2.36 | 2.24 |
+| Retrained, four rounds, dynamic slots | 0.50 | 2.43 | 2.24 |
+| Retrained, four rounds, fixed slots | 0.55 | 2.53 | 2.21 |
+
+All adaptive exits selected the first round. Frozen interventions on
+later reads and population therefore cannot identify their value. The
+small score differences and weak response to question substitution do
+not establish a reasoning advantage. The separately pretrained BERT-tiny
+reference reached 3.35% exact match and 5.88% token F1.
