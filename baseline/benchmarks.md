@@ -1049,6 +1049,67 @@ The fixed readout detects useful cross-slot communication. The
 alternative memory path also learned above chance. Both updates
 severely degraded arithmetic with the existing readout.
 
+### Forecasting with a frozen teacher and gradient projection
+
+The fitted history-difference model starts each run. Sensors,
+readouts and stopping weights stay frozen. The forecast objective
+and GRID batches follow the preceding experiment. Each run uses
+600 AdamW updates with zero weight decay and a base rate of 0.00001.
+The forecast-only control uses this same base rate. Scores are percentages
+averaged across seeds 17, 29 and 41.
+
+The frozen teacher supplies training targets for arithmetic, delayed
+transitions and one rotating task from the original five. Matching
+uses adaptive hidden states and, for arithmetic and transitions,
+the existing readouts. PCGrad projects conflicting gradients across
+these three objectives and forecasting. Evaluation loads only the
+student core into the original model.
+
+The exploratory variants cap each retention gradient at half the
+forecast gradient norm before projection. Fast memory uses 0.0003
+for the communication GRU and its projection. The memory-only
+control freezes all remaining weights. Video replay adds a fifth
+objective to the capped fast-memory variant, matching teacher
+speech logits with audio removed on 48 training clips per step.
+
+Fixed and adaptive measure next-window ranking at two rounds and
+with the original stopping policy. Synthetic and GRID columns give
+accuracy at delays of four and eight. Off removes recurrent carry
+on the four-step synthetic test.
+
+| Training | Fixed | Adaptive | Synthetic 4 | Synthetic 8 | Off | GRID 4 | GRID 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Starting Joint | 50.00 | 50.10 | 95.33 | 94.86 | 50.01 | 82.07 | 70.33 |
+| Forecast only | 50.99 | 50.86 | 64.34 | 63.71 | 49.97 | 76.43 | 62.80 |
+| Teacher | 49.94 | 50.08 | 95.28 | 94.88 | 50.24 | 82.07 | 70.50 |
+| Teacher + PCGrad | 50.14 | 50.21 | 95.47 | 95.02 | 50.19 | 81.97 | 70.53 |
+| Capped PCGrad | 50.63 | 50.58 | 95.31 | 94.81 | 49.67 | 81.43 | 71.73 |
+| Capped + fast memory | 53.46 | 53.42 | 95.39 | 94.68 | 49.78 | 81.53 | 69.70 |
+| Capped + memory only | 51.97 | 51.87 | 95.49 | 94.80 | 50.01 | 82.17 | 70.73 |
+| Fast memory + video replay | 53.16 | 53.12 | 95.38 | 94.57 | 49.85 | 81.80 | 71.00 |
+
+| Training | Speech | Audio | Video | GQA | MultiWOZ | MSC | QMSum | Mean of five | USPS all four | Mixed per operation |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Starting Joint | 79.37 | 79.93 | 5.00 | 59.74 | 64.72 | 9.64 | 47.40 | 52.18 | 65.18 | 38.34 |
+| Forecast only | 76.43 | 75.33 | 4.30 | 59.71 | 64.73 | 9.75 | 47.68 | 51.66 | 54.50 | 36.57 |
+| Teacher | 79.47 | 79.93 | 5.13 | 59.71 | 64.71 | 9.64 | 47.40 | 52.19 | 65.26 | 38.28 |
+| Teacher + PCGrad | 79.60 | 79.93 | 5.30 | 59.75 | 64.70 | 9.62 | 47.68 | 52.27 | 65.21 | 38.31 |
+| Capped PCGrad | 79.93 | 80.27 | 5.07 | 59.71 | 64.65 | 9.62 | 47.54 | 52.29 | 65.30 | 38.39 |
+| Capped + fast memory | 79.43 | 79.70 | 3.63 | 59.70 | 64.72 | 9.60 | 47.68 | 52.23 | 65.42 | 38.31 |
+| Capped + memory only | 79.40 | 80.00 | 3.80 | 59.74 | 64.66 | 9.61 | 47.68 | 52.22 | 65.18 | 38.34 |
+| Fast memory + video replay | 79.60 | 79.63 | 5.00 | 59.71 | 64.62 | 9.56 | 47.68 | 52.23 | 65.31 | 38.19 |
+
+The retention threshold allows at most one percentage point of
+mean loss per original metric, including both delays, and requires
+a carry advantage above 20 points. Each forecast mode must improve
+by more than two points on average with positive gains in all seeds.
+The speakers and test sets have been used in prior experiments.
+
+Only fast memory with video replay met all thresholds. Adaptive
+ranking improved by 2.54, 2.65 and 3.88 percentage points in seed
+order. Video replay was added after observing a visual regression
+on this same evaluation, so independent replication is needed.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
