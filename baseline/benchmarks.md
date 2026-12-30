@@ -1318,6 +1318,42 @@ keeping the latest observation reduces DeltaFusion recall by
 linear accessibility. They cannot establish irreversible loss or
 separate corpus differences from timing and sensor effects.
 
+### Inside Situation
+
+The same frozen Joint checkpoints, splits and linear probes isolate
+the operations before Exchange. Values are advantages over shuffled
+predictions in percentage points, averaged over both directions and
+three seeds. Each corpus uses its own probe fits. Sensor and GRU
+predictions reproduce the preceding benchmark clip by clip.
+
+| Readout | GRID forecast | GRID current | GRID recall | LRS3 forecast | LRS3 current | LRS3 recall |
+|---|---:|---:|---:|---:|---:|---:|
+| Sensor | +5.40 | +13.01 | +6.69 | +1.46 | +9.02 | +1.39 |
+| Add projected previous input | +5.25 | +13.54 | +6.32 | +1.25 | +8.07 | +1.92 |
+| Add dictionary lookup | +5.28 | +13.69 | +6.55 | +1.49 | +8.18 | +2.03 |
+| GRU output (Situation) | +4.93 | +10.99 | +8.85 | -0.01 | +4.42 | +1.77 |
+| GRU without previous projection | +4.87 | +10.81 | +8.44 | +0.72 | +4.66 | +2.69 |
+| GRU without dictionary | +4.90 | +11.13 | +8.88 | +0.44 | +4.36 | +2.07 |
+| GRU with hidden state reset each tick | +5.42 | +13.08 | +6.38 | +1.00 | +5.53 | +1.52 |
+| GRU on sensor alone | +4.91 | +10.90 | +8.58 | +0.96 | +4.81 | +2.80 |
+
+The last four rows are separate interventions with refitted probes.
+Reset retains the projected previous input. Current matching drops
+at the GRU by 2.69 pp on GRID and 3.76 pp on LRS3, with decreases
+in all three seeds. On LRS3 the drop is 6.22 pp for video input and
+1.30 pp for audio input. Reset recovers only part of the gap.
+Transferring the GRID probe directly to LRS3 gives −0.52 pp before
+the GRU and −0.07 pp after it.
+
+Recall uses the blank tick except for the sensor control. Reading
+the same recall target from the GRU immediately before that tick
+gives +12.11 pp on GRID and +4.30 pp on LRS3. Replacing earlier
+history while keeping the latest observation reduces recall after
+the blank by 5.46 and 2.06 pp respectively. With reset, both
+reductions are zero. These results concern linear readout under
+fixed probe regularization. They do not measure information loss
+directly or predict end-to-end effects of retraining.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
