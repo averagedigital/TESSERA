@@ -77,3 +77,46 @@ record with its human description. Use the same text adapter for both.
 rows as negatives. Sum the losses of both paired batches per update.
 Use 256 distinct examples per batch, AdamW at 0.001 and cosine decay to
 zero over 1,200 updates. Save with `space.save(path, seed=17)` for seed 17.
+
+### Order-sensitive retrieval
+
+Use `Reference.load("tessera/weights", seed=17, workspace="ordered")` with
+`ordered-17.pt` instead of the shared retrieval checkpoint. Rebuild candidate
+vectors with the same variant and seed. The public speech, record and text
+methods are unchanged. The additional branch reads the current user tokens
+in sequence, applies a gated three-token convolution and adds its pooled
+representation to the four slots before Exchange. The original dialogue
+tracker still sums word embeddings within each speaker turn. Different
+unknown words still share a token ID.
+
+To train this variant, construct `Workspace(model, ordered=True)` with
+the frozen reference in evaluation mode. Use `space.text(model, tokens)`
+to retain word order. In addition to both retrieval losses, sample 32
+labeled sentence pairs per update. For unit vectors u and v, use the logit
+`20 * (dot(u, v) - 0.9)` with binary cross-entropy, positive weight equal
+to the training negative-to-positive count ratio and loss weight 0.1.
+Calibrate a decision threshold separately on validation pairs.
+
+### Open vocabulary
+
+For seed 17, add `spelling-17.pt` to the ordered retrieval files.
+Use `embed_text` on raw utterances to retain the UTF-8 spelling of
+unknown tokens. The ID-only `workspace.text` path cannot recover spelling.
+
+```python
+model = Reference.load("tessera/weights", seed=17, workspace="open", names=True)
+vectors = model.embed_text(["near the railway station", "near the theatre"])
+facts = model.names.update("", "I need a taxi from Kings Cross to Baker Street.")
+facts = model.names.update("Where should I pick you up?", "Actually from Waterloo.", facts)
+```
+
+The optional name tracker requires `names-17.pt`. Each update can keep,
+clear or copy a previous field, or select up to twelve tokens from one
+utterance. Values are casefolded and punctuation is separated by spaces.
+The schema covers hotel, restaurant and attraction names, plus taxi and
+train origins and destinations. Read predictions from `facts.values`.
+Pass the complete state to the next update. Omit it for a new dialogue.
+
+The tracker and retrieval encoder have separate parameters. Keep the
+returned state separately from `model.turn`. The tracker can misassign
+values and can propagate an earlier error when copying a field.
