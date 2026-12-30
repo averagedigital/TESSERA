@@ -504,6 +504,63 @@ at four steps. The eight-step delay was evaluated without further fitting.
 PushT recall error improved by less than 1% over a random Joint core.
 These datasets have been used in earlier experiments.
 
+### Frozen teachers and cross-dataset transfer
+
+Starting from the PCGrad endpoints above, each model receives 400 more
+updates with all 11 objectives. The core and new components use an initial
+rate of 0.00006. The other trainable parameters use 0.000003. The frozen
+teacher is the corresponding supervised model before continuation. It
+provides arithmetic predictions on clean training pairs and dialogue
+probabilities on populated training fields. The control receives the same
+updates without these extra targets. The audiovisual EMA teacher remains
+in every run. Neither teacher is needed for inference.
+
+| Test accuracy (%) | Joint before these updates | Joint control | Joint with teacher | Transformer with teacher |
+|---|---:|---:|---:|---:|
+| Five-task mean | 52.27 | 52.19 | 52.10 | 50.10 |
+| MultiWOZ | 64.98 | 65.06 | 64.61 | 58.99 |
+| Populated fields | 78.52 | 78.35 | 79.19 | 78.08 |
+| USPS per operation | 82.68 | 82.55 | 82.76 | 74.60 |
+| USPS all four | 63.37 | 63.09 | 63.70 | 49.02 |
+| Image pairs | 66.64 | 66.85 | 67.99 | 54.12 |
+| Image and touch | 37.72 | 37.77 | 37.72 | 27.66 |
+| Touch only | 23.40 | 23.33 | 23.66 | 17.27 |
+| GRID order after 4 steps | 79.83 | 80.10 | 79.97 | 53.83 |
+| GRID order after 8 steps | 66.50 | 66.73 | 66.90 | 52.50 |
+| Effect after 2 windows | 53.10 | 52.88 | 52.78 | 54.47 |
+
+The two extra targets improved populated fields and arithmetic relative
+to the control. Both measures remained below the initial supervised
+Joint scores of 80.90% on populated fields and 65.73% on all four
+USPS operations. PushT recall RMSE was 13.74 with the trained Joint
+core and 13.83 with a random replacement.
+
+The following datasets were evaluated without fitting or calibration.
+For [Optdigits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits),
+6,264 balanced pairs reuse images from the 1,797-image test split.
+The two input transforms are bilinear resizing and the standard Joint
+digit normalization. Scores average four operations.
+
+For [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D/tree/1658cd342dff90010aa843eaeebd53610a08b1dc),
+four clips per actor form two disjoint video/audio pairs. Each pair
+has four balanced order variants. Clips are resampled to the GRID input
+length. Chance is 50%.
+
+| External accuracy (%) | Joint before these updates | Joint control | Joint with teacher | Transformer with teacher |
+|---|---:|---:|---:|---:|
+| Optdigits resized | 17.04 | 17.08 | 16.94 | 15.85 |
+| Optdigits normalized | 35.58 | 35.43 | 35.57 | 25.92 |
+| CREMA-D order after 4 steps | 40.80 | 39.65 | 39.70 | 50.05 |
+| CREMA-D order after 8 steps | 48.35 | 48.72 | 48.95 | 50.27 |
+
+The 95% bootstrap interval for Joint with the frozen teacher on four-step
+CREMA-D order was 35.76–43.68% (10,000 resamples of 91 actors after
+averaging seeds). Either sensor alone scored 50%. In an exploratory
+crossover, GRID video with CREMA-D audio scored 71.70%, while CREMA-D
+video with GRID audio scored 37.77%. On 74 pairs long enough for both
+windows at the original playback speed, Joint scored 45.16% at that
+speed and 41.22% after resampling to a common duration.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
