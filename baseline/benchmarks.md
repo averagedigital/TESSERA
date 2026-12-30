@@ -993,6 +993,62 @@ middle windows relative to the training mean. Order distinguishes
 original from reversed window order. Random features already nearly
 solve this last probe, so it provides little evidence of reasoning.
 
+### Next-window prediction with frozen sensors
+
+A recording supplies only audio or only video. The model predicts
+the opposite sensor's next embedding from the current output of its
+empty slot minus the output on blank input. There is no trainable
+readout. Cosine similarity ranks the actual target against a different
+recording at the same time index from the same speaker. Both targets
+are centered by training position. Ties count half. Chance is 50%.
+
+Each run uses 600 AdamW steps on 128 GRID clips, alternating sensors,
+with no transcripts. Scores average both directions, five prefix
+lengths, 1,000 clips from two held-out speakers and seeds 17, 29 and
+41. Joint uses two fixed rounds. The supervised starting point is
+the fitted history-difference model. The SSL5 rows continue from
+the self-supervised models above.
+
+| Starting point and trainable part | Before (%) | After (%) | Random core (%) | Restore Exchange (%) | Block messages (%) | Latest only (%) |
+|---|---:|---:|---:|---:|---:|---:|
+| Supervised Joint, core | 49.99 | 55.57 | 50.50 | 52.84 | 52.24 | 53.97 |
+| Supervised Joint, Exchange only | 49.99 | 55.06 | 50.50 | 49.99 | 49.90 | 53.43 |
+| SSL5 Joint, core | 49.77 | 58.10 | 50.26 | 54.16 | 52.71 | 54.92 |
+| SSL5 Joint, Exchange only | 49.77 | 57.12 | 50.26 | 49.77 | 49.93 | 55.15 |
+| SSL5 Transformer, core | 49.58 | 57.42 | 50.28 | — | — | 55.09 |
+| Fresh Joint, SSL5 Joint sensors | 50.25 | 58.14 | 50.26 | 54.99 | 53.56 | 55.90 |
+| Fresh Transformer, SSL5 Joint sensors | 49.90 | 57.06 | 50.20 | — | — | 55.10 |
+
+Restoring the entire starting core reproduces the initial score.
+Restoring Exchange replaces the whole block, including its local
+feed-forward layers. Blocking messages processes slots independently
+inside Exchange while retaining the shared mean in recurrent memory.
+With messages blocked throughout training and evaluation, supervised
+Joint reached 53.62% and SSL5 Joint reached 55.01%. Training on mismatched
+same-speaker targets instead gave 50.83% and 50.93% with messages enabled.
+
+Latest only restarts the stream. In a separate checkpoint evaluation,
+replacing only earlier windows with another clip from the same speaker
+while keeping position and latest input reduced SSL5 Joint from
+58.08% to 57.03%. With the original adaptive depth the supervised
+model scored 54.71% after core training and 54.41% after Exchange-only
+training. Fresh cores share the same frozen Joint sensors, training
+batches and update count. Parameter counts and compute differ.
+
+Retention uses the original heads and adaptive depth. USPS requires
+all four operations correct. The synthetic and delayed GRID tasks
+use the previous transition and order protocols.
+
+| Supervised Joint | Speech (%) | Five-task mean (%) | USPS (%) | Synthetic (%) | GRID delay 8 (%) |
+|---|---:|---:|---:|---:|---:|
+| Before | 79.37 | 52.18 | 65.18 | 95.33 | 70.33 |
+| Core updated | 27.23 | 38.92 | 0.00 | 50.43 | 49.30 |
+| Exchange updated | 78.97 | 51.75 | 0.28 | 68.38 | 62.87 |
+
+The fixed readout detects useful cross-slot communication. The
+alternative memory path also learned above chance. Both updates
+severely degraded arithmetic with the existing readout.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
