@@ -431,6 +431,79 @@ exceeding the 0.10-point replay tolerance. Comparisons here use the new
 control. These validation scores do not establish parity with the original
 pre-production checkpoint.
 
+### PCGrad without a reference trajectory
+
+The calibrated Joint Continuous and Transformer each receive 1,200
+updates with all 11 objectives. The shared core and new parameters use
+an initial learning rate of 0.0004, other trainable parameters 0.000003.
+Empty and populated dialogue fields have equal loss weight. Both models
+use PCGrad on their shared core, global clipping and AdamW. These are
+the final weights without interpolation or matching to recorded steps.
+Joint retains its adaptive halt objective. The models have 8,485,868
+and 8,597,994 parameters respectively, including training heads.
+
+| Test accuracy (%) | Joint before | Joint after | Transformer before | Transformer after |
+|---|---:|---:|---:|---:|
+| GRID | 79.63 | 79.43 | 79.83 | 79.93 |
+| Audio only | 80.10 | 80.17 | 81.27 | 81.13 |
+| Video only | 4.17 | 4.47 | 3.20 | 3.57 |
+| GQA | 59.79 | 59.78 | 59.51 | 59.28 |
+| MultiWOZ | 61.76 | 64.98 | 51.65 | 60.47 |
+| Populated fields | 80.90 | 78.52 | 81.60 | 74.32 |
+| False fills on empty fields (lower is better) | 3.61 | 2.12 | 7.36 | 2.47 |
+| MSC | 9.84 | 9.61 | 9.39 | 9.47 |
+| QMSum | 46.04 | 47.54 | 44.95 | 42.35 |
+| Five-task mean | 51.41 | 52.27 | 49.07 | 50.30 |
+| USPS per operation | 83.65 | 82.68 | 74.47 | 73.93 |
+| USPS all four | 65.73 | 63.37 | 49.00 | 47.66 |
+| Image pairs | 68.94 | 66.64 | 53.96 | 53.91 |
+| Mixed image and touch | 38.81 | 37.72 | 26.84 | 27.45 |
+| Touch only | 23.91 | 23.40 | 16.85 | 17.22 |
+
+The added readouts use the same test examples for both models.
+Core substitutions keep the trained encoders and order readout.
+PushT uses a fresh ridge probe for each core. Lower RMSE is better.
+
+| Test metric | Joint | Transformer |
+|---|---:|---:|
+| Order after 4 steps (%) | 79.83 | 52.90 |
+| With original core (%) | 50.33 | 50.20 |
+| With random core (%) | 49.93 | 50.00 |
+| Order after 8 steps (%) | 66.50 | 51.80 |
+| Effect after 1 window (%) | 55.53 | 56.00 |
+| Effect after 2 windows (%) | 53.10 | 54.25 |
+| PushT recall RMSE | 13.73 | 14.62 |
+| With original core, RMSE | 14.52 | 14.35 |
+| With random core, RMSE | 13.80 | 14.19 |
+| ALOHA displacement RMSE | 0.0565 | 0.0477 |
+| SO-101 displacement RMSE | 4.63 | 3.80 |
+
+Joint validation controls vary one setting at a time. The sum column
+uses ordinary gradient addition with equal field weights. The last
+column restores the previous empty-field weight while keeping PCGrad.
+
+| Validation metric (%) | PCGrad | Sum | PCGrad, empty weight 0.12 |
+|---|---:|---:|---:|
+| Order after 4 steps | 76.67 | 69.53 | 76.53 |
+| Order after 8 steps | 62.67 | 59.53 | 63.87 |
+| MultiWOZ | 66.96 | 67.01 | 59.35 |
+| Populated fields | 81.16 | 81.16 | 87.66 |
+| False fills (lower is better) | 2.17 | 2.16 | 6.22 |
+| Five-task mean | 51.18 | 51.29 | 49.76 |
+
+The five-task mean increased on each seed for Joint. Compared with
+the starting Joint model, exact dialogue states improved while accuracy
+on populated fields fell. Accuracy also declined on image pairs and on
+getting all four USPS operations correct.
+
+In an additional four-step order check, a linear readout fitted again
+on training examples scored 79.37% with the trained Joint core, 50.10%
+with its original core and 50.37% with a random core. Removing either
+sensor gave 50% with the trained readout. Order was explicitly trained
+at four steps. The eight-step delay was evaluated without further fitting.
+PushT recall error improved by less than 1% over a random Joint core.
+These datasets have been used in earlier experiments.
+
 ## Shared pretraining across four streams
 
 Each architecture trains one model per seed on GRID audiovisual windows,
