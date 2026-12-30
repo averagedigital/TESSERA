@@ -7,6 +7,7 @@ from torch import nn
 from baseline.retrieval import MeetingMemory
 from baseline.stream import Stream
 from loops.multimodal import Multimodal
+from loops.recurrent import RecurrentSituation, Sensors, World
 from loops.situation import Situation
 
 
@@ -212,6 +213,8 @@ class Joint(nn.Module):
         return self._reader.math(self.core, a, b, sensors)
 
     def save(self, path):
+        if isinstance(self.core, RecurrentSituation):
+            raise ValueError("Joint.save cannot preserve extended checkpoint readers")
         m = self._reader
         kind = "tessera-joint-adaptive-1" if isinstance(self.core, AdaptiveSituation) else "tessera-joint-1"
         if m.math.continuous:
@@ -223,6 +226,40 @@ class Joint(nn.Module):
     @classmethod
     def load(cls, path):
         data = torch.load(path, map_location="cpu", weights_only=True)
+        if data.get("format") == "tessera-joint-recurrent-1":
+            return cls._extended(data)[0]
+        return cls._restore(data)
+
+    @classmethod
+    def load_extended(cls, path):
+        """Load a recurrent checkpoint as (joint, world, sensors, order, statistics)."""
+        return cls._extended(torch.load(path, map_location="cpu", weights_only=True))
+
+    @classmethod
+    def _extended(cls, data):
+        if (data.get("format") != "tessera-joint-recurrent-1"
+                or data["joint"].get("format") != "tessera-joint-continuous-1"):
+            raise ValueError("expected an extended joint checkpoint format")
+        model = cls._restore(data["joint"])
+        d = model.core.memory.hidden_size
+        core = RecurrentSituation(d)
+        base = model.core.state_dict()
+        if set(data["fusion"]) != set(core.state_dict()) - set(base):
+            raise ValueError("invalid fusion weights")
+        core.load_state_dict({**base, **data["fusion"]})
+        model._reader.stream.dialogue.core = core
+        world = World(core)
+        if set(data["world"]) != {k for k in world.state_dict() if not k.startswith("core.")}:
+            raise ValueError("invalid world weights")
+        world.load_state_dict({**{"core." + k: v for k, v in core.state_dict().items()}, **data["world"]})
+        av = Sensors(model, data["center"])
+        av.pred.load_state_dict(data["pred"])
+        order = nn.Linear(2 * d, 1)
+        order.load_state_dict(data["order"])
+        return model.eval(), world.eval(), av.eval(), order.eval(), data["stats"]
+
+    @classmethod
+    def _restore(cls, data):
         kind = data.pop("format", None)
         if kind not in ("tessera-joint-1", "tessera-joint-adaptive-1", "tessera-joint-continuous-1"):
             raise ValueError("unknown joint checkpoint format")
