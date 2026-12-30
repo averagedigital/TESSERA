@@ -10,7 +10,7 @@ serves the observation, motion and pair-scoring readers. The caller selects the 
 [Reference API](../tessera/README.md) remains available for applications
 that load task-specific checkpoints.
 
-## Reference architecture
+## Separate experiments
 
 The [operator workspace](../baseline/README.md#operator-workspace) fits numeric
 programs from demonstrations. Its [CPU memory API](../baseline/operators.py)
@@ -24,8 +24,6 @@ The segmentation reference is the multi-output adaptive workspace implemented by
 [matched training protocol](../vision/segmentation/README.md#matched-training-steps).
 The [pinned implementation](https://github.com/averagedigital/TESSERA/tree/c45ebf4cd37ba9749bdad8a17e2b4b9891b63283)
 defines the segmentation baseline. Its encoder and output shapes are specific to Oxford-IIIT Pet.
-
-![One round of the adaptive segmentation core](tessera.svg)
 
 1. **Read.** Each slot attends to encoded inputs conditioned on the tasks still open.
 2. **Route.** A learned router selects directed links between slots. A separate gate

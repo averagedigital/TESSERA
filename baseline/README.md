@@ -403,7 +403,7 @@ vary. This synthetic protocol uses separate weights from spoken motion.
 
 The spoken motion reference is [Tracked](../transfer/tracking.py) with the contrastive
 [Motion](../transfer/motion.py) core, two workspace rounds and independent
-text, image and voice readouts. See the [evidence table](evidence.md). The [segmentation reference](../docs/modules.md#reference-architecture)
+text, image and voice readouts. See the [evidence table](evidence.md). The [segmentation reference](../docs/modules.md#separate-experiments)
 has its own dataset, readouts and evaluation criteria.
 
 Use Python 3.12 and the root requirements on CPU. Prepare the [digit data](../transfer/README.md#held-out-digit-readouts)

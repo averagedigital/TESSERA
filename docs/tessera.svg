@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="650" viewBox="0 0 1080 650" role="img" aria-labelledby="title description">
-  <title id="title">TESSERA — one round of the adaptive core</title>
-  <desc id="description">Slots attend to encoded inputs and pending tasks. A router selects messages and a gate selects updates. Each task pools the resulting slots and decides when to exit. If tasks remain, slots can split or merge before the next round.</desc>
+  <title id="title">TESSERA Joint 0.0.1 — one observation</title>
+  <desc id="description">An encoded event updates Situation memory and also enters Exchange through a projection. The previous fusion state supplies feedback. A learned stop rule selects one or two rounds. DeltaFusion updates the state for the next event and passes the result to the selected reader.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
       <path d="M0 0 8 4 0 8Z" fill="#171717"/>
@@ -14,42 +14,43 @@
   </defs>
   <rect width="1080" height="650" fill="white"/>
   <text x="42" y="67" font-size="46" font-weight="700" letter-spacing="-2">TESSERA</text>
-  <text x="1038" y="64" text-anchor="end" font-size="23">Adaptive core / one round</text>
+  <text x="1038" y="64" text-anchor="end" font-size="23">Joint 0.0.1 / one observation</text>
   <path d="M42 92H1038" stroke="#171717"/>
   <g text-anchor="middle">
-    <text class="node" x="315" y="141">Latent slots</text>
-    <text class="note" x="315" y="168">4 learned initial states</text>
-    <text class="node" x="759" y="141">Encoded inputs</text>
-    <text class="note" x="759" y="168">+ pending task embeddings</text>
-    <path class="flow" d="M315 184V215H419"/>
-    <path class="flow" d="M759 184V215H661"/>
-    <text class="node" x="540" y="223">Cross-attention</text>
-    <text class="note" x="540" y="249">Slot state h · input read r</text>
-    <path class="flow" d="M540 264V282H340V311"/>
-    <path class="flow" d="M540 264V282H740V311"/>
-    <text class="node" x="340" y="343">Message routing</text>
-    <text class="note" x="340" y="371">Route from h + r</text>
-    <text class="node" x="740" y="343">Update gate</text>
-    <text class="note" x="740" y="371">Gate from [h, r]</text>
-    <path class="flow" d="M540 282V399"/>
-    <path class="flow" d="M340 386V425H415"/>
-    <path class="flow" d="M740 386V425H665"/>
-    <text class="node" x="540" y="433">GRU + LayerNorm</text>
-    <text class="note" x="540" y="462">Update with r + messages</text>
-    <path class="flow" d="M540 479V527"/>
-    <path class="flow" d="M540 494H210V527"/>
-    <text class="note" x="329" y="483">Slot states</text>
-    <text class="node" x="540" y="559">Per-task readout</text>
-    <text class="note" x="540" y="587">Weighted sum + stop decision</text>
-    <path class="flow" d="M664 551H831"/>
-    <text class="note" x="747" y="534">Ready</text>
-    <text class="node" x="931" y="559">Decode</text>
-    <text class="note" x="931" y="587">One output</text>
-    <path class="flow" d="M416 551H279" stroke-dasharray="5 4"/>
-    <text class="note" x="348" y="534">Pending</text>
-    <text class="node" x="161" y="559">Keep, split, merge</text>
-    <text class="note" x="161" y="587">1–16 live slots</text>
-    <path class="flow" d="M161 528V495H62V145H193"/>
-    <text class="note" transform="translate(48 321) rotate(-90)">Next round</text>
+    <text class="node" x="540" y="130">Encoded event</text>
+    <text class="note" x="540" y="156">128 features per slot</text>
+    <path class="flow" d="M423 137H278V175"/>
+    <path class="flow" d="M657 137H802V175"/>
+
+    <text class="node" x="278" y="203">Situation</text>
+    <text class="note" x="278" y="230">Concept lookup + memory GRU</text>
+    <text class="node" x="802" y="203">Current signal</text>
+    <text class="note" x="802" y="230">Learned projection</text>
+    <path class="flow" d="M278 244V273H411"/>
+    <path class="flow" d="M802 244V273H669"/>
+
+    <text class="node" x="540" y="281">Exchange input</text>
+    <text class="note" x="540" y="308">Memory + signal + feedback</text>
+    <path class="flow" d="M540 321V345"/>
+    <text class="node" x="540" y="374">Exchange · round 1</text>
+    <text class="note" x="540" y="401">Gated messages between slots</text>
+    <path class="flow" d="M540 414V438"/>
+
+    <text class="node" x="540" y="467">Adaptive halt</text>
+    <path class="flow" d="M632 459H737" stroke-dasharray="6 4"/>
+    <text class="note" x="685" y="446">Continue</text>
+    <text class="node" x="881" y="467">Exchange · round 2</text>
+    <text class="note" x="881" y="494">Same weights</text>
+    <path class="flow" d="M881 506V537H634"/>
+    <path class="flow" d="M540 480V515"/>
+    <text class="note" x="499" y="504">Stop</text>
+
+    <text class="node" x="540" y="545">DeltaFusion</text>
+    <text class="note" x="540" y="572">Integrate the Exchange correction</text>
+    <path class="flow" d="M448 537H84V300H392"/>
+    <text class="note" x="236" y="524">Fusion state</text>
+    <text class="note" transform="translate(63 418) rotate(-90)">Next observation</text>
+    <path class="flow" d="M540 583V603"/>
+    <text class="node" x="540" y="631">Task readout</text>
   </g>
 </svg>
